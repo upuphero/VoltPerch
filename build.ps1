@@ -65,6 +65,9 @@ if ($LASTEXITCODE -ne 0) { throw "Failed to build build\voltperch-cli.exe." }
 Write-Host "[3/7] Building & running build\test_engine.exe..."
 $testArgs = @("-std=c11", "-O1", "-g", "-Wall", "-Wextra", "-Werror", "-Iinclude") +
             $coreSources + $engineSources + @("tests\test_engine.c", "tests\test_device_scan.c", "-o", "build\test_engine.exe") + $backendLibs
+$mockIO = @('octans_hid_enumerate', 'octans_hid_open', 'octans_hid_close', 'hid_has_strength',
+            'hid_strength', 'octans_bt_enumerate', 'octans_airpods_poll', 'gatt_poll', 'octans_xinput_enumerate')
+$testArgs += @($mockIO | ForEach-Object { "-Wl,--wrap=$_" })
 & clang @testArgs
 if ($LASTEXITCODE -ne 0) { throw "Failed to build build\test_engine.exe." }
 

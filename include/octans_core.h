@@ -39,7 +39,7 @@ typedef struct octans_config {
     octans_ui_notify_fn ui_notify; /**< Optional UI push hook (NULL for headless CLI). */
 } octans_config_t;
 
-/** Create and initialize an Octans backend engine instance. */
+/** Create and initialize a VoltPerch backend engine instance. */
 octans_engine_t *octans_engine_create(const octans_config_t *cfg);
 
 /** Keep the background HID poll interval within the supported low-frequency range. */
@@ -56,8 +56,7 @@ uint64_t octans_engine_next_poll(const octans_engine_t *eng, uint64_t fallback_m
 void octans_engine_destroy(octans_engine_t *eng);
 
 /**
- * Run one discovery + telemetry poll cycle.
- * Uses cfgmgr32 zero-open path diffing unless force_rescan != 0.
+ * Collect one battery snapshot. A forced refresh ignores per-device deadlines.
  * Returns OCTANS_OK or negative error code.
  */
 int octans_engine_poll(octans_engine_t *eng, int force_rescan);
@@ -68,7 +67,7 @@ int octans_engine_poll_background(octans_engine_t *eng, int force_rescan);
 /* Worker-only discovery. A startup recheck with unchanged paths does no HID I/O. */
 int octans_engine_discover(octans_engine_t *eng, int startup_recheck);
 void octans_engine_invalidate_scan(octans_engine_t *eng);
-/* UI thread. Remember the interface even if removal and arrival coalesce. */
+/* UI thread. Invalidate the cached topology on arrival. */
 void octans_engine_note_arrival(octans_engine_t *eng, const wchar_t *path);
 
 /* Worker only. Retain the last visible snapshot while suspended. */
