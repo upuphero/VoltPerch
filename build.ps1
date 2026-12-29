@@ -29,9 +29,10 @@ New-Item -ItemType Directory -Force -Path "build" | Out-Null
 New-Item -ItemType Directory -Force -Path "build\obj_ui" | Out-Null
 New-Item -ItemType Directory -Force -Path "build\obj_app" | Out-Null
 
-$coreSources = @("core\hid_enum.c", "core\hid_dev.c", "core\hid_parse.c", "core\hotplug.c",
+$coreSources = @("core\hid_enum.c", "core\hid_dev.c", "core\hid_parse.c", "core\hid_percent.c", "core\hotplug.c",
                  "core\bluetooth.c", "core\ble_adverts.c", "core\gatt.c", "core\xinput.c")
-$engineSources = @("engine\frame.c", "engine\hidpp.c", "engine\airpods.c",
+$engineSources = @("engine\frame.c", "engine\hidpp_packets.c", "engine\apple_packets.c",
+                   "engine\razer_packets.c", "engine\hidpp.c", "engine\airpods.c",
                    "engine\family_request.c", "engine\merge.c", "engine\engine.c")
 $uiSources = @(
     "ui\ui_theme.cpp",
