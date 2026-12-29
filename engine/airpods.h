@@ -13,7 +13,7 @@ extern "C" {
 
 /**
  * @file airpods.h
- * @brief Apple AirPods / Beats battery path.
+ * @brief Apple AirPods battery path.
  *
  * Windows exposes at most one coarse DEVPKEY_Bluetooth_Battery value for Apple audio devices, and
  * usually none at all, so the real levels are read from the cleartext Apple Continuity proximity
@@ -37,25 +37,15 @@ typedef struct octans_apple_unit {
     int present;           /**< 1 when the unit still has PnP nodes. */
 } octans_apple_unit_t;
 
-/**
- * Pick the best advertisement for one paired unit.
- * AirPods rotate their BLE address every couple of seconds and neighbours may broadcast the same
- * model, so a fresh 10 s RSSI competition window arbitrates, and each missing bud/case field is
- * filled from a close-in-time, close-in-RSSI sibling report.
- * Returns 1 when a usable advertisement was found.
- */
-int octans_apple_pick_best(const octans_ble_apple_adv_t *adverts,
-                           size_t count,
-                           uint16_t pid,
-                           int connected,
-                           uint64_t now_ms,
-                           octans_ble_apple_adv_t *best);
+/* A model or RSSI alone cannot establish ownership. */
+int airpods_match(const octans_ble_apple_adv_t *, size_t, const octans_apple_unit_t *,
+                  uint64_t, octans_ble_apple_adv_t *);
 
 /** Display name for an Apple audio product id, or NULL when unknown. */
 const wchar_t *octans_apple_model_name(uint16_t pid);
 
 /**
- * Enumerate paired Apple audio units (AirPods / Beats) through SetupDi.
+ * Enumerate paired Apple audio units (AirPods) through SetupDi.
  * Returns the number written; entries are ordered connected-first.
  */
 size_t octans_apple_enumerate_units(octans_apple_unit_t *out, size_t max_count);

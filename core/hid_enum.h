@@ -58,7 +58,6 @@ int octans_node_battery(uint32_t node);
 int octans_usb_battery(const octans_hid_info_t *info);
 int octans_usb_interface_group(const wchar_t *path, char out[64]);
 
-int octans_hid_group_switch_pro(octans_hid_info_t *info);
 int octans_hid_is_exclusive_usage(uint16_t usage_page, uint16_t usage);
 
 /** Convert wide string to UTF-8 safely (always NUL-terminated). */

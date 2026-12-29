@@ -83,8 +83,6 @@ int octans_hidpp_parse_device_info(const uint8_t *params, size_t len, octans_hid
  */
 const wchar_t *octans_hidpp_model_name(uint16_t model_pid, uint16_t ext_model_pid);
 
-/** Pure parser for G535/G533 long headset charge register reply (10 slot 05 reg mv_hi mv_lo state). */
-int octans_hidpp_parse_headset_reg(const uint8_t *frame, size_t len, octans_proto_reading_t *out);
 
 /** Map HID++ 0x0005 fn=2 device type byte to octans_device_kind_t. */
 octans_device_kind_t octans_hidpp_map_kind(uint8_t dev_type);

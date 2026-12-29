@@ -143,20 +143,9 @@ static int apple_level(unsigned nibble) {
 
 int octans_ble_apple_is_single(uint16_t model) {
     switch (model) {
-    case 0x2003u: /* Powerbeats 3 */
-    case 0x2005u: /* BeatsX */
-    case 0x2006u: /* Beats Solo 3 */
-    case 0x2009u: /* Beats Studio 3 */
     case 0x200Au: /* AirPods Max (Lightning) */
-    case 0x200Cu: /* Beats Solo Pro */
-    case 0x200Du: /* Powerbeats 4 */
-    case 0x2010u: /* Beats Flex */
-    case 0x2017u: /* Beats Studio Pro */
-    case 0x201Au: /* Beats Pill 3 */
     case 0x201Fu: /* AirPods Max (USB-C) */
-    case 0x2025u: /* Beats Solo 4 */
     case 0x202Du: /* AirPods Max 2 */
-    case 0x2600u: /* Beats Pill+ */
         return 1;
     default:
         return 0;
@@ -225,11 +214,6 @@ int octans_ble_parse_apple(const uint8_t *data, size_t len, octans_ble_apple_adv
         unsigned body = data[i + 1u];
         if (i + 2u + body > len) break;
         if (type == 0x07u && body >= 25u && parse_proximity(data + i, 2u + body, out)) {
-            /* Keep the received TLV so field diagnostics can show exactly what the buds sent. */
-            size_t n = 2u + body;
-            if (n > sizeof(out->raw)) n = sizeof(out->raw);
-            memcpy(out->raw, data + i, n);
-            out->raw_len = (uint8_t)n;
             return 1;
         }
         i += 2u + body;

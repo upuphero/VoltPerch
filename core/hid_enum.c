@@ -370,15 +370,6 @@ void octans_wide_to_utf8(const wchar_t *src, char *dst, size_t dst_cap) {
 
 /* #291: the generic Bluetooth group ends before the HID instance.
  * Hash the complete path of the single verified gamepad collection. */
-int octans_hid_group_switch_pro(octans_hid_info_t *h) {
-    if (!h || h->vid != 0x057E || h->pid != 0x2009 || !h->is_bluetooth ||
-        h->is_system_exclusive || h->open_error || !h->path[0] || h->interface_num != -1 ||
-        h->usage_page != 1 || h->usage != 5 || h->input_len != 362 ||
-        h->output_len != 49 || h->feature_len) return 0;
-    snprintf(h->group_key, sizeof(h->group_key), "swpro:%016llx",
-             (unsigned long long)octans_hotplug_path_key(h->path));
-    return 1;
-}
 
 static void probe_single_interface(const wchar_t *path, DEVINST dev_inst, octans_hid_info_t *info) {
     memset(info, 0, sizeof(*info));
@@ -455,7 +446,6 @@ static void probe_single_interface(const wchar_t *path, DEVINST dev_inst, octans
     }
 
     CloseHandle(h);
-    if (info->is_bluetooth) octans_hid_group_switch_pro(info);
 }
 
 size_t octans_hid_enumerate(octans_hid_info_t *out, size_t max_count) {

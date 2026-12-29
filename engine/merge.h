@@ -12,27 +12,15 @@ extern "C" {
 #endif
 
 #define OCTANS_ASLEEP_KEEP_MS 300000ULL
-#define OCTANS_DEFER_QUIET 2  /* Idle receiver has consumed this polling interval. */
 
 typedef struct octans_device_slot {
-    int in_use;
-    int drop_when_missing;
-    int has_vendor_identity;
-    int missed_basilisk;
-    int poll_deferred;
-    int missed_legion;
+    int in_use, deferred, misses;
+    int8_t level;
     uint64_t poll_due_ms;
-    /* A single card may represent both the receiver and charging cable. */
-    char poll_group[2][64];
-    uint16_t poll_channel[2];
-    uint16_t poll_protocol[2];
-    int hold_query; /* A mode restriction kept an attached receiver silent. */
+    char group[64], source[32];
+    unsigned channel;
     octans_device_view_t view;
-    uint64_t last_seen_ms;
-    uint64_t last_valid_ms;
-    char last_stable_id[64];
-    wchar_t raw_name[64];
-    wchar_t alias[64];
+    wchar_t raw_name[64], alias[64];
 } octans_device_slot_t;
 
 typedef struct octans_saved_alias {
@@ -47,11 +35,8 @@ typedef struct octans_merge_state {
     size_t saved_alias_count;
 } octans_merge_state_t;
 
-/** A nonzero channel identifies a shared receiver slot or OMNI collection. */
+/** A nonzero channel identifies a shared receiver slot. */
 int octans_merge_deferred(const octans_merge_state_t *m, const char *group, unsigned channel);
-
-/* Keep the #239 keyboard slot for one idle scan without a new sample. */
-int octans_merge_hold_keyboard(octans_merge_state_t *m, const char *group);
 
 /** Initialize merge state. */
 void octans_merge_init(octans_merge_state_t *m);
@@ -67,14 +52,6 @@ void octans_merge_apply(octans_merge_state_t *m,
                         const octans_proto_reading_t *readings,
                         size_t count,
                         uint64_t now_ms);
-
-/** Preview live readings on a disposable copy without aging unrelated devices. */
-void octans_merge_apply_preview(octans_merge_state_t *copy, const octans_proto_reading_t *live,
-                                size_t count, uint64_t now_ms);
-
-/** Apply a Barracuda reading between complete scans, without aging other slots. */
-void octans_merge_apply_barracuda(octans_merge_state_t *m, const octans_proto_reading_t *reading,
-                                  uint64_t now_ms);
 
 /** Copy sorted merged snapshots into caller buffer; returns total active count. */
 size_t octans_merge_export(const octans_merge_state_t *m,

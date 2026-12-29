@@ -10,7 +10,6 @@
 #include <windows.devices.bluetooth.h>
 
 #include "bluetooth.h"
-#include "rose.h"
 #include "hid_enum.h"
 
 #include <stdlib.h>
@@ -437,7 +436,7 @@ int octans_bt_is_live_connected(int winrt_conn,
                                 int classic_conn,
                                 int pnp_conn,
                                 int battery_val) {
-    if (battery_val <= 0 || battery_val > 100) return 0;
+    if (battery_val < 0 || battery_val > 100) return 0;
 
     /* Primary: WinRT BluetoothLEDevice / BluetoothDevice ConnectionStatus
      * (same source as Windows Settings > Bluetooth & devices). */
@@ -575,7 +574,7 @@ typedef struct bt_pnp_group {
     int is_ble;
     int is_classic_root;
     int is_ble_root;
-    int rose_root, rose_service, classic_live, classic_name_checked;
+    int classic_name_checked;
     int is_handsfree;
     int has_audio_service;
     uint32_t class_of_device;
@@ -622,14 +621,9 @@ static void read_devnode_name(HDEVINFO hdev, SP_DEVINFO_DATA *info, wchar_t out[
 
 static int find_out_dup(const octans_bt_battery_t *arr,
                         size_t count,
-                        const char *mac,
-                        const wchar_t *clean_name) {
+                        const char *mac) {
     for (size_t i = 0; i < count; ++i) {
         if (mac && mac[0] && arr[i].mac[0] && strcmp(arr[i].mac, mac) == 0) return (int)i;
-        if (clean_name && clean_name[0] && arr[i].name[0] &&
-            _wcsicmp(arr[i].name, clean_name) == 0) {
-            return (int)i;
-        }
     }
     return -1;
 }
@@ -720,7 +714,7 @@ size_t octans_bt_diagnose(octans_bt_battery_t *out, size_t max_count, octans_bt_
             DWORD need = 0;
             BOOL has_bat = SetupDiGetDevicePropertyW(
                 hdev, &info, &OCTANS_DEVPKEY_BT_BATTERY, &ptype, &bat_val, 1, &need, 0);
-            int got_bat = (has_bat && ptype == DEVPROP_TYPE_BYTE) ? 1 : 0;
+            int got_bat = (has_bat && ptype == DEVPROP_TYPE_BYTE && need == 1 && bat_val <= 100) ? 1 : 0;
 
             /* Skip non-MAC nodes unless they directly carry DEVPKEY_Bluetooth_Battery */
             if (!mac[0] && !got_bat) continue;
@@ -746,7 +740,6 @@ size_t octans_bt_diagnose(octans_bt_battery_t *out, size_t max_count, octans_bt_
             if (_wcsnicmp(inst_id, L"BTHLE", 5) == 0) g->is_ble = 1;
             if (is_ble_root) g->is_ble_root = 1;
             if (is_classic_root) g->is_classic_root = 1;
-            if (octans_rose_service(inst_id)) g->rose_service = 1;
 
             if (contains_nocase(inst_id, L"0000110b-") ||
                 contains_nocase(inst_id, L"0000111e-") ||
@@ -764,7 +757,6 @@ size_t octans_bt_diagnose(octans_bt_battery_t *out, size_t max_count, octans_bt_
                 ctype == DEVPROP_TYPE_BOOLEAN) {
                 g->has_pnp_conn = 1;
                 if (cval != 0) g->pnp_connected = 1;
-                if (is_classic_root && cval != 0) g->classic_live = 1;
             }
 
             /* Query DEVPKEY_Bluetooth_ClassOfDevice if present */
@@ -786,7 +778,6 @@ size_t octans_bt_diagnose(octans_bt_battery_t *out, size_t max_count, octans_bt_
                 read_devnode_name(hdev, &info, rname);
                 if (is_classic_root && rname[0]) {
                     g->classic_name_checked = 1;
-                    g->rose_root = !_wcsicmp(rname, L"ROSE BudsFeel MK2");
                 }
                 clean_bt_name(rname);
                 if (rname[0] && !g->root_name[0]) {
@@ -807,7 +798,7 @@ size_t octans_bt_diagnose(octans_bt_battery_t *out, size_t max_count, octans_bt_
                     contains_nocase(bname, L"免提")) {
                     g->is_handsfree = 1;
                 }
-                if (!g->has_battery || (bat_val > 0 && g->battery_val <= 0)) {
+                if (!g->has_battery || (bat_val > 0 && g->battery_val < 0)) {
                     g->has_battery = 1;
                     g->battery_val = (int)bat_val;
                     wcsncpy(g->batt_inst_id, inst_id, 255);
@@ -830,7 +821,7 @@ size_t octans_bt_diagnose(octans_bt_battery_t *out, size_t max_count, octans_bt_
         /* #251. 主属性缺失或无效时，依次尝试同一 MAC 的经典蓝牙根节点
          * 与 HID 服务节点；回退读数必须由系统确认设备仍在线。 */
         int system_fallback = 0;
-        if ((!g->has_battery || g->battery_val <= 0 || g->battery_val > 100) &&
+        if ((!g->has_battery || g->battery_val < 0 || g->battery_val > 100) &&
             g->classic_mouse_node) {
             DEVINST nodes[] = {g->classic_mouse_node, g->classic_hid_node};
             for (size_t index = 0; index < ARRAYSIZE(nodes); ++index) {
@@ -848,8 +839,7 @@ size_t octans_bt_diagnose(octans_bt_battery_t *out, size_t max_count, octans_bt_
         }
         /* The Classic root and service must be in the same MAC group. Leave
          * passive diagnostics on Windows properties, even with a matched device. */
-        int rose = !evidence && g->rose_root && g->rose_service && g->mac[0] && g->has_audio_service;
-        if (!evidence && (!g->has_battery || g->battery_val <= 0)) continue;
+        if (!evidence && (!g->has_battery || g->battery_val < 0)) continue;
 
         int pnp_conn = g->has_pnp_conn ? (g->pnp_connected ? 1 : 0) : -1;
         int winrt_conn = -1;
@@ -862,17 +852,13 @@ size_t octans_bt_diagnose(octans_bt_battery_t *out, size_t max_count, octans_bt_
             g->has_battery ? g->battery_val : -1, g->container,
             g->is_ble_root, g->is_classic_root, system_fallback};
         int live = octans_bt_evidence_live(&status);
-        /* A service record can survive a disconnect. Require the normal
-         * three-source battery check AND Classic presence for RFCOMM.
-         * Keep the standard Windows path if only BLE is online. */
-        rose = rose && live && addr && (classic_conn == 1 || (classic_conn < 0 && g->classic_live));
         if (!live && !evidence) continue;
 
         const wchar_t *display_name = g->root_name[0]
             ? g->root_name
             : (g->batt_name[0] ? g->batt_name : L"Bluetooth Device");
 
-        if (!evidence && find_out_dup(out, count, g->mac, display_name) >= 0) continue;
+        if (!evidence && find_out_dup(out, count, g->mac) >= 0) continue;
 
         octans_bt_battery_t item;
         memset(&item, 0, sizeof(item));
@@ -888,7 +874,6 @@ size_t octans_bt_diagnose(octans_bt_battery_t *out, size_t max_count, octans_bt_
         item.is_ble = g->is_ble;
         item.has_audio_service = g->has_audio_service;
         item.class_of_device = g->class_of_device;
-        if (rose) item.rose_address = addr;
         item.battery_percent = (int8_t)(g->battery_val <= 100 ? g->battery_val : 100);
 
         if (evidence) {

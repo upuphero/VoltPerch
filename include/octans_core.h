@@ -6,7 +6,6 @@
 #include <stdio.h>
 
 #include "octans_ui_api.h"
-#include "octans_textbuf.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -31,27 +30,12 @@ enum {
 
 typedef struct octans_engine octans_engine_t;
 
-/** Probe CLI / diagnostic options. */
-typedef struct octans_probe_opts {
-    int dump_caps;         /**< Dump HidP value capabilities per interface. */
-    int raw_feature_dump;  /**< Safely read Feature reports + brief passive read-only listen. */
-    int include_bluetooth; /**< Include SetupDi Bluetooth battery scan. */
-    int redact_instance_ids; /**< Omit Bluetooth instance IDs from shareable output. */
-} octans_probe_opts_t;
-
-typedef struct octans_diag_opts octans_diag_opts_t;
-int octans_engine_collect_diagnostics(octans_engine_t *eng,
-                                      const octans_diag_opts_t *opts,
-                                      char *buf, size_t cap);
-
 /** Optional callback signature matching octans_ui_on_devices_changed(). */
 typedef void (*octans_ui_notify_fn)(const octans_device_view_t *devices, size_t count);
 
 /** Engine creation configuration. Pass NULL for defaults. */
 typedef struct octans_config {
-    uint32_t poll_interval_ms;    /**< Default poll interval (0 = 15000 ms). */
-    uint32_t passive_listen_ms;   /**< Passive listen budget per silent device (0 = 250 ms). */
-    int debug_log;                /**< Non-zero to log diagnostics to stderr. */
+    uint32_t poll_interval_ms;    /**< Default poll interval (0 = 60000 ms). */
     octans_ui_notify_fn ui_notify; /**< Optional UI push hook (NULL for headless CLI). */
 } octans_config_t;
 
@@ -87,15 +71,9 @@ void octans_engine_invalidate_scan(octans_engine_t *eng);
 /* UI thread. Remember the interface even if removal and arrival coalesce. */
 void octans_engine_note_arrival(octans_engine_t *eng, const wchar_t *path);
 
-/* Service the tray's Barracuda transactions between regular scans, on the polling thread. */
-uint32_t octans_engine_barracuda_wait(const octans_engine_t *eng, uint32_t normal_wait_ms);
-void octans_engine_service_barracuda(octans_engine_t *eng);
-void octans_engine_stop_barracuda(octans_engine_t *eng);
 /* Worker only. Retain the last visible snapshot while suspended. */
 void octans_engine_drop_listeners(octans_engine_t *eng);
 
-/** Reload external user rules (`devices.ini`) and reset broad-scan negative cache. */
-void octans_engine_reload_rules(octans_engine_t *eng);
 
 /** Copy current merged device snapshot into caller buffer; returns total device count. */
 size_t octans_engine_get_devices(const octans_engine_t *eng,
@@ -110,15 +88,6 @@ void octans_engine_bind_ui(octans_engine_t *eng, octans_backend_ops_t *out_ops);
 
 /** Check whether UI/user requested quit via octans_backend_ops_t.request_quit. */
 int octans_engine_quit_requested(const octans_engine_t *eng);
-
-/** Run full probe dump (raw_feature_dump != 0 enables read-only Feature/passive inspection). */
-int octans_probe_dump(int raw_feature_dump, FILE *out);
-
-/** Run probe with explicit options struct. */
-int octans_probe_run(const octans_probe_opts_t *opts, FILE *out);
-
-/** Same probe output written through an in-memory or FILE text buffer. */
-int octans_probe_run_tb(const octans_probe_opts_t *opts, octans_textbuf_t *tb);
 
 #ifdef __cplusplus
 }

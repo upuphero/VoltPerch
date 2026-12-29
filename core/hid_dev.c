@@ -11,42 +11,7 @@
 
 #include <string.h>
 
-#ifdef OCTANS_DIAG_OBSERVER
-#include "hid_enum.h"
-
-static _Thread_local const octans_hid_info_t *observed;
-static _Thread_local size_t observed_count;
-static _Thread_local octans_hid_read_observer_fn observe_read;
-
-void octans_hid_observe_reads(const octans_hid_info_t *ifaces, size_t count,
-                              octans_hid_read_observer_fn emit) {
-    observed = ifaces;
-    observed_count = count;
-    observe_read = emit;
-}
-
-void octans_hid_observe_bind(octans_hid_dev_t *dev, const wchar_t *path) {
-    dev->observed_iface = 0;
-    for (size_t i = 0; i < observed_count; ++i) {
-        if (_wcsicmp(observed[i].path, path) == 0) {
-            dev->observed_iface = (uint16_t)(i + 1);
-            break;
-        }
-    }
-}
-
-static int read_result(const octans_hid_dev_t *dev, const char *method, int rid,
-                       const uint8_t *buf, int n) {
-    if (observe_read && dev && dev->observed_iface && dev->observed_iface <= observed_count) {
-        DWORD error = GetLastError();
-        observe_read(&observed[dev->observed_iface - 1], method, rid, buf, n, n < 0 ? dev->last_error : 0);
-        SetLastError(error);
-    }
-    return n;
-}
-#else
 #define read_result(dev, method, rid, buf, n) (n)
-#endif
 
 /* Installed before worker creation, removed only after it joins. */
 static HANDLE stop_event;
@@ -85,9 +50,6 @@ int octans_hid_open(const wchar_t *path, int want_write, int want_read, octans_h
     out->h_write = INVALID_HANDLE_VALUE;
     out->h_out = INVALID_HANDLE_VALUE;
     out->h_read = INVALID_HANDLE_VALUE;
-#ifdef OCTANS_DIAG_OBSERVER
-    if (observe_read) octans_hid_observe_bind(out, path);
-#endif
 
     if (octans_hid_paused()) return -1;
     DWORD access = want_write ? (GENERIC_READ | GENERIC_WRITE) : 0;
@@ -130,9 +92,9 @@ int octans_hid_open(const wchar_t *path, int want_write, int want_read, octans_h
         out->preparsed = preparsed;
     }
 
-    if (out->can_write && out->output_len > 0 && !octans_hid_paused()) {
+    if (((out->can_write && out->output_len > 0) || out->feature_len > 0) && !octans_hid_paused()) {
         HANDLE ho = CreateFileW(path,
-                                GENERIC_WRITE,
+                                out->can_write ? GENERIC_WRITE : 0,
                                 FILE_SHARE_READ | FILE_SHARE_WRITE,
                                 NULL,
                                 OPEN_EXISTING,
@@ -210,19 +172,8 @@ void octans_hid_close(octans_hid_dev_t *dev) {
     dev->can_read = 0;
 }
 
-int octans_hid_get_feature(octans_hid_dev_t *dev, uint8_t report_id, uint8_t *buf, size_t len) {
-    if (!dev || dev->h_write == INVALID_HANDLE_VALUE || !buf || len == 0) return -1;
-    memset(buf, 0, len);
-    buf[0] = report_id;
-    if (octans_hid_paused() || !HidD_GetFeature(dev->h_write, buf, (ULONG)len)) {
-        dev->last_error = (int)GetLastError();
-        return read_result(dev, "GetFeature", report_id, buf, -1);
-    }
-    return read_result(dev, "GetFeature", report_id, buf, (int)len);
-}
-
 int octans_hid_query_feature(octans_hid_dev_t *dev, uint8_t *query, size_t len, uint32_t timeout_ms) {
-    if (!dev || !query || !len || len > dev->feature_len || !timeout_ms || !dev->can_write ||
+    if (!dev || !query || !len || len > dev->feature_len || !timeout_ms ||
         dev->h_out == INVALID_HANDLE_VALUE || !dev->h_out_event || octans_hid_paused()) return -1;
     /* h_out is the overlapped control path. Never overlap with a pending stream read. */
     OVERLAPPED ov = {0};
@@ -246,32 +197,6 @@ int octans_hid_query_feature(octans_hid_dev_t *dev, uint8_t *query, size_t len, 
     return read_result(dev, "GetFeature", rid, query, ok && bytes <= len ? (int)bytes : -1);
 }
 
-int octans_hid_get_input_report(octans_hid_dev_t *dev, uint8_t report_id, uint8_t *buf, size_t len) {
-    if (!dev || dev->h_write == INVALID_HANDLE_VALUE || !buf || len == 0) return -1;
-    memset(buf, 0, len);
-    buf[0] = report_id;
-    if (octans_hid_paused() || !HidD_GetInputReport(dev->h_write, buf, (ULONG)len)) {
-        dev->last_error = (int)GetLastError();
-        return read_result(dev, "GetInputReport", report_id, buf, -1);
-    }
-    return read_result(dev, "GetInputReport", report_id, buf, (int)len);
-}
-
-int octans_hid_set_feature(octans_hid_dev_t *dev, const uint8_t *buf, size_t len) {
-    /* Windows permits HidD_SetFeature IOCTL on dwDesiredAccess=0 handles (needed for Razer mice). */
-    if (!dev || dev->h_write == INVALID_HANDLE_VALUE || !buf || len == 0) {
-        return -1;
-    }
-    uint8_t tmp[1024];
-    if (len > sizeof(tmp)) return -1;
-    memcpy(tmp, buf, len);
-    if (octans_hid_paused() || !HidD_SetFeature(dev->h_write, tmp, (ULONG)len)) {
-        dev->last_error = (int)GetLastError();
-        return -1;
-    }
-    return 0;
-}
-
 static int hid_send_overlapped(octans_hid_dev_t *dev, const uint8_t *buf, size_t len,
                                uint32_t timeout_ms, int control) {
     if (!dev || dev->h_out == INVALID_HANDLE_VALUE || !dev->h_out_event || !buf || len == 0) {
@@ -286,7 +211,7 @@ static int hid_send_overlapped(octans_hid_dev_t *dev, const uint8_t *buf, size_t
     DWORD written = 0;
     /* HidD_SetOutputReport uses the same IOCTL but does not expose a deadline. */
     BOOL ok = control
-        ? DeviceIoControl(dev->h_out, IOCTL_HID_SET_OUTPUT_REPORT, (void *)buf, (DWORD)len,
+        ? DeviceIoControl(dev->h_out, control == 2 ? IOCTL_HID_SET_FEATURE : IOCTL_HID_SET_OUTPUT_REPORT, (void *)buf, (DWORD)len,
                           NULL, 0, &written, &ov)
         : WriteFile(dev->h_out, buf, (DWORD)len, &written, &ov);
     if (ok) {
@@ -332,9 +257,9 @@ static int hid_write_output_impl(octans_hid_dev_t *dev, const uint8_t *buf, size
 
     if (intr_first) {
         if (hid_write_overlapped(dev, tmp, len, 250u) == 0) return 0;
-        if (!octans_hid_paused() && HidD_SetOutputReport(dev->h_write, tmp, (ULONG)len)) return 0;
+        if (octans_hid_set_output_timed(dev, tmp, len, 250) == 0) return 0;
     } else {
-        if (!octans_hid_paused() && HidD_SetOutputReport(dev->h_write, tmp, (ULONG)len)) return 0;
+        if (octans_hid_set_output_timed(dev, tmp, len, 250) == 0) return 0;
         if (hid_write_overlapped(dev, tmp, len, 250u) == 0) return 0;
     }
     dev->last_error = (int)GetLastError();
@@ -415,4 +340,16 @@ void octans_hid_drain(octans_hid_dev_t *dev, int max_packets) {
         int n = octans_hid_read_input(dev, discard, sizeof(discard), 8);
         if (n <= 0) break;
     }
+}
+
+int octans_hid_get_feature(octans_hid_dev_t *dev, uint8_t id, uint8_t *buf, size_t len) {
+    if (!buf || !len) return -1;
+    memset(buf, 0, len);
+    buf[0] = id;
+    return octans_hid_query_feature(dev, buf, len, 350);
+}
+
+int octans_hid_set_feature(octans_hid_dev_t *dev, const uint8_t *buf, size_t len) {
+    if (!dev || len != dev->feature_len) return -1;
+    return hid_send_overlapped(dev, buf, len, 350, 2);
 }
