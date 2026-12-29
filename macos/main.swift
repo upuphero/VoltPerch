@@ -61,19 +61,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 }
 
-if CommandLine.arguments.count == 2, ["--hid", "--cached-hid"].contains(CommandLine.arguments[1]) {
-    let rows = VPReadHID(CommandLine.arguments[1] == "--hid")
-    let data = try JSONSerialization.data(withJSONObject: rows)
-    FileHandle.standardOutput.write(data)
-    exit(0)
-}
+@main
+@MainActor
+struct VoltPerch {
+    static func main() throws {
+        if CommandLine.arguments.count == 2, ["--hid", "--cached-hid"].contains(CommandLine.arguments[1]) {
+            let rows = VPReadHID(CommandLine.arguments[1] == "--hid")
+            let data = try JSONSerialization.data(withJSONObject: rows)
+            FileHandle.standardOutput.write(data)
+            return
+        }
 
-let app = NSApplication.shared
-app.setActivationPolicy(.accessory)
-#if TESTING
-try runTests()
-#else
-let delegate = AppDelegate()
-app.delegate = delegate
-app.run()
-#endif
+        let app = NSApplication.shared
+        app.setActivationPolicy(.accessory)
+        #if TESTING
+        try runTests()
+        #else
+        let delegate = AppDelegate()
+        app.delegate = delegate
+        withExtendedLifetime(delegate) { app.run() }
+        #endif
+    }
+}
