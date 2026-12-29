@@ -432,6 +432,11 @@ int octans_bt_mouse_property(const wchar_t *instance, const char *mac, int pct) 
            octans_bt_extract_mac(instance,found) && !strcmp(found,mac);
 }
 
+int bt_battery_property(uint32_t type, const uint8_t *value, size_t length) {
+    if (type != DEVPROP_TYPE_BYTE || !value || length != 1 || *value > 100) return -1;
+    return *value;
+}
+
 int octans_bt_is_live_connected(int winrt_conn,
                                 int classic_conn,
                                 int pnp_conn,
@@ -696,7 +701,7 @@ size_t octans_bt_enumerate(octans_bt_battery_t *out, size_t max_count) {
             DWORD need = 0;
             BOOL has_bat = SetupDiGetDevicePropertyW(
                 hdev, &info, &OCTANS_DEVPKEY_BT_BATTERY, &ptype, &bat_val, 1, &need, 0);
-            int got_bat = (has_bat && ptype == DEVPROP_TYPE_BYTE && need == 1 && bat_val <= 100) ? 1 : 0;
+            int got_bat = has_bat && bt_battery_property(ptype, &bat_val, need) >= 0;
 
             /* Skip non-MAC nodes unless they directly carry DEVPKEY_Bluetooth_Battery */
             if (!mac[0] && !got_bat) continue;
@@ -767,7 +772,7 @@ size_t octans_bt_enumerate(octans_bt_battery_t *out, size_t max_count) {
                     contains_nocase(bname, L"免提")) {
                     g->is_handsfree = 1;
                 }
-                if (!g->has_battery || (bat_val > 0 && g->battery_val < 0)) {
+                if (!g->has_battery || (bat_val > 0 && g->battery_val == 0)) {
                     g->has_battery = 1;
                     g->battery_val = (int)bat_val;
                     wcsncpy(g->batt_inst_id, inst_id, 255);

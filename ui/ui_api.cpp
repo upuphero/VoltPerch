@@ -1733,8 +1733,6 @@ void ActionSetLanguage(UiLanguage lang) {
     }
 }
 
-// The backend returns one untagged result at a time. After cancellation
-// discard that result before starting a fresh scan for the new window.
 void ActionShowAboutDialog() {
     HWND owner = PanelIsVisible() ? PanelGetHwnd() : g_state.host_hwnd;
     g_state.modal_open = true;

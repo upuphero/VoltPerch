@@ -11,7 +11,7 @@ extern "C" {
 
 /**
  * @file octans_ui_api.h
- * @brief Stable C ABI contract between Octans C11 backend (core/engine) and Route A UI.
+ * @brief Stable C ABI contract between the VoltPerch worker and UI.
  *
  * Threading & Ownership Rules:
  * - All strings inside octans_device_view_t are NUL-terminated fixed buffers owned by value.
@@ -76,7 +76,7 @@ typedef struct octans_device_view {
     int8_t battery_percent;            /**< 0..100, or -1 if unknown/unavailable. */
     uint16_t voltage_mv;               /**< Millivolts, or 0 if unavailable. */
     int8_t signal_percent;             /**< 0..100 RF signal quality, or -1 if unavailable. */
-    uint8_t is_low_battery;            /**< 1 if battery_percent >= 0 && <= 10, else 0. */
+    uint8_t is_low_battery;            /**< 1 if battery_percent >= 0 && <= 20, else 0. */
     uint8_t is_estimated;              /**< 1 if estimated from voltage curve or coarse step. */
     uint64_t updated_ms;               /**< GetTickCount64() timestamp of last valid sample. */
     int8_t battery_left;               /**< Left earbud percent, -1 when not reported. */
@@ -85,7 +85,7 @@ typedef struct octans_device_view {
     uint8_t battery_parts;             /**< 1 when the component levels above are populated. */
     uint8_t startup_preview;           /**< 0 = committed, otherwise OCTANS_PREVIEW_*. */
     uint8_t cached_reading;           /**< Repeated sample, not a fresh battery event. */
-    uint8_t query_selectable;         /**< Independently routable vendor HID polling. */
+    uint8_t charging_parts;           /**< Bits 0, 1, 2 indicate left, right and case charging. */
     uint8_t source_removed;           /**< All known routes gone, even if the panel retains a sleeping card. */
 } octans_device_view_t;
 

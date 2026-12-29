@@ -176,6 +176,7 @@ void octans_merge_apply(octans_merge_state_t *m, const octans_proto_reading_t *b
         v->signal_percent = r->signal_percent;
         v->voltage_mv = r->voltage_mv;
         v->battery_parts = r->battery_parts;
+        v->charging_parts = r->charging_parts;
         v->battery_left = r->battery_left;
         v->battery_right = r->battery_right;
         v->battery_case = r->battery_case;

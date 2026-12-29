@@ -1,3 +1,5 @@
+#include <windows.h>
+#include <devpropdef.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -356,10 +358,15 @@ static void test_providers(void) {
     ASSERT_TRUE(!octans_bt_is_live_connected(-1,-1,-1,95));
     ASSERT_TRUE(!octans_bt_is_live_connected(1,1,1,101));
     uint8_t level = 0;
+    ASSERT_EQ_INT(0, bt_battery_property(DEVPROP_TYPE_BYTE, &level, 1));
+    ASSERT_EQ_INT(-1, bt_battery_property(DEVPROP_TYPE_UINT32, &level, 1));
+    ASSERT_EQ_INT(-1, bt_battery_property(DEVPROP_TYPE_BYTE, &level, 0));
+    ASSERT_EQ_INT(-1, bt_battery_property(DEVPROP_TYPE_BYTE, NULL, 1));
     ASSERT_EQ_INT(0, gatt_level(&level, 1));
     ASSERT_EQ_INT(-1, gatt_level(&level, 2));
     ASSERT_EQ_INT(-1, gatt_level(NULL, 0));
     level = 101;
+    ASSERT_EQ_INT(-1, bt_battery_property(DEVPROP_TYPE_BYTE, &level, 1));
     ASSERT_EQ_INT(-1, gatt_level(&level, 1));
     ASSERT_EQ_INT(50, hid_percent(55,8,10,100));
     ASSERT_EQ_INT(0, hid_percent(128,8,-128,127));

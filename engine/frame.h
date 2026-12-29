@@ -19,8 +19,7 @@ typedef struct octans_proto_reading {
     int valid;
     uint64_t sample_ms;
     int8_t level;
-    int asleep;
-    int offline;
+    uint8_t charging_parts;
     char stable_id[64];
     wchar_t name[64];
     wchar_t brand[32];
@@ -41,7 +40,7 @@ typedef struct octans_proto_reading {
        Never exported in the UI snapshot or persisted in preferences. */
     char poll_group[64];
     uint16_t poll_channel;
-    char source_tag[32];     /**< Diagnostic protocol tag */
+    char source_tag[32];     /**< Battery source */
 } octans_proto_reading_t;
 
 /** XOR bytes[start..end] inclusive (e.g. Razer90 bytes[2..87]). */

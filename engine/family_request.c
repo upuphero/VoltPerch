@@ -235,7 +235,6 @@ static int run_razer90_live(int variant, int wired, const octans_hid_info_t *inf
                 break;
             }
             if (!first_timeout || !got_no_resp) break;
-            out->asleep = 1;
             out->power_state = OCTANS_PWR_SLEEPING;
             ok = 1;
         }

@@ -57,8 +57,10 @@ Write-Host "`n[1/7] Checking include/octans_ui_api.h C++ compatibility..."
 if ($LASTEXITCODE -ne 0) { throw "octans_ui_api.h C++ syntax check failed." }
 
 Write-Host "[2/7] Building build\voltperch-cli.exe (Headless Release -Os)..."
+& windres -DVOLTPERCH_CLI -I app app\voltperch.rc -O coff -o build\obj_app\cli_res.o
+if ($LASTEXITCODE) { throw 'CLI version resource failed' }
 $cliArgs = @("-municode", "-std=c11", "-Os", "-Wall", "-Wextra", "-Werror", "-ffunction-sections", "-fdata-sections", "-Iinclude") +
-           $coreSources + $engineSources + @("cli\main.c", "-o", "build\voltperch-cli.exe", "-Wl,--gc-sections", "-s") + $backendLibs
+           $coreSources + $engineSources + @("cli\main.c", "build\obj_app\cli_res.o", "-o", "build\voltperch-cli.exe", "-Wl,--gc-sections", "-s") + $backendLibs
 & clang @cliArgs
 if ($LASTEXITCODE -ne 0) { throw "Failed to build build\voltperch-cli.exe." }
 

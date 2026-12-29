@@ -704,17 +704,17 @@ static void FormatSubLabel(const octans_device_view_t &d, wchar_t *buf, size_t c
         size_t plen = 0;
         const size_t pcap = sizeof(parts) / sizeof(parts[0]);
         if (d.battery_left >= 0) {
-            _snwprintf(parts, pcap - 1, L"L%d", static_cast<int>(d.battery_left));
+            _snwprintf(parts, pcap - 1, L"L%d%ls", static_cast<int>(d.battery_left), (d.charging_parts & 1) ? L"+" : L"");
             plen = wcslen(parts);
         }
         if (d.battery_right >= 0 && plen + 8 < pcap) {
-            _snwprintf(parts + plen, pcap - 1 - plen, L"%lsR%d",
-                       plen ? L" " : L"", static_cast<int>(d.battery_right));
+            _snwprintf(parts + plen, pcap - 1 - plen, L"%lsR%d%ls",
+                       plen ? L" " : L"", static_cast<int>(d.battery_right), (d.charging_parts & 2) ? L"+" : L"");
             plen = wcslen(parts);
         }
         if (d.battery_case >= 0 && plen + 14 < pcap) {
-            _snwprintf(parts + plen, pcap - 1 - plen, L"%ls%ls%d%%",
-                       plen ? L" " : L"", Tr(STR_CASE_PREFIX), static_cast<int>(d.battery_case));
+            _snwprintf(parts + plen, pcap - 1 - plen, L"%ls%ls%d%%%ls",
+                       plen ? L" " : L"", Tr(STR_CASE_PREFIX), static_cast<int>(d.battery_case), (d.charging_parts & 4) ? L"+" : L"");
             plen = wcslen(parts);
         }
         if (conn[0] && parts[0]) {
@@ -804,21 +804,21 @@ static void FormatTooltipDetail(const octans_device_view_t &d, wchar_t *buf, siz
         size_t pl = 0;
         const size_t pc = sizeof(pb) / sizeof(pb[0]);
         if (d.battery_left >= 0) {
-            _snwprintf(pb, pc - 1, L" \u00b7 L%d", static_cast<int>(d.battery_left));
+            _snwprintf(pb, pc - 1, L" \u00b7 L%d%ls", static_cast<int>(d.battery_left), (d.charging_parts & 1) ? L"+" : L"");
             pl = wcslen(pb);
         }
         if (d.battery_right >= 0 && pl + 8 < pc) {
-            _snwprintf(pb + pl, pc - 1 - pl, L"%lsR%d", pl ? L" " : L" \u00b7 ",
-                       static_cast<int>(d.battery_right));
+            _snwprintf(pb + pl, pc - 1 - pl, L"%lsR%d%ls", pl ? L" " : L" \u00b7 ",
+                       static_cast<int>(d.battery_right), (d.charging_parts & 2) ? L"+" : L"");
             pl = wcslen(pb);
         }
         if (d.battery_case >= 0 && pl + 16 < pc) {
-            _snwprintf(pb + pl, pc - 1 - pl, L"%ls%ls%d%%", pl ? L" " : L" \u00b7 ",
-                       Tr(STR_CASE_PREFIX), static_cast<int>(d.battery_case));
+            _snwprintf(pb + pl, pc - 1 - pl, L"%ls%ls%d%%%ls", pl ? L" " : L" \u00b7 ",
+                       Tr(STR_CASE_PREFIX), static_cast<int>(d.battery_case), (d.charging_parts & 4) ? L"+" : L"");
         }
         append(pb);
     }
-    if (d.is_estimated) {
+    if (d.is_estimated && d.voltage_mv > 0) {
         append(Tr(STR_VOLTAGE_EST));
     }
     if (d.updated_ms > 0) {

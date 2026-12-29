@@ -495,7 +495,9 @@ int octans_engine_format_json(const octans_engine_t *eng, char *buf, size_t buf_
         if (json_append(buf, buf_cap, &pos, ",\"brand\":") < 0) return OCTANS_ERR_BUFFER_TOO_SMALL;
         if (json_append_escaped(buf, buf_cap, &pos, brand_utf8) < 0) return OCTANS_ERR_BUFFER_TOO_SMALL;
         const octans_device_slot_t *slot = eng->merge.slots;
-        while (strcmp(slot->view.id, v->id)) ++slot;
+        const octans_device_slot_t *end = slot + OCTANS_MAX_DEVICES;
+        while (slot != end && (!slot->in_use || strcmp(slot->view.id, v->id))) ++slot;
+        if (slot == end) return OCTANS_ERR_NOT_FOUND;
         if (json_append(buf, buf_cap, &pos, ",\"source\":\"%s\",\"level\":%d,\"stale\":%s",
                         slot->source, slot->level, v->cached_reading ? "true" : "false") < 0)
             return OCTANS_ERR_BUFFER_TOO_SMALL;
@@ -506,7 +508,7 @@ int octans_engine_format_json(const octans_engine_t *eng, char *buf, size_t buf_
                         "\"power_state\":\"%s\",\"battery_percent\":%d,\"voltage_mv\":%u,"
                         "\"signal_percent\":%d,\"is_low_battery\":%s,\"is_estimated\":%s,"
                         "\"battery_left\":%d,\"battery_right\":%d,\"battery_case\":%d,"
-                        "\"battery_parts\":%s,\"updated_ms\":%llu}",
+                        "\"battery_parts\":%s,\"charging_parts\":%u,\"updated_ms\":%llu}",
                         (unsigned)v->vid,
                         (unsigned)v->pid,
                         kind_to_str(v->kind),
@@ -520,7 +522,7 @@ int octans_engine_format_json(const octans_engine_t *eng, char *buf, size_t buf_
                         (int)v->battery_left,
                         (int)v->battery_right,
                         (int)v->battery_case,
-                        v->battery_parts ? "true" : "false",
+                        v->battery_parts ? "true" : "false", (unsigned)v->charging_parts,
                         (unsigned long long)v->updated_ms) < 0) {
             return OCTANS_ERR_BUFFER_TOO_SMALL;
         }

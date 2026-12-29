@@ -40,6 +40,15 @@ static int test_merge(void) {
     rows[0].power_state = OCTANS_PWR_DISCHARGING;
     octans_merge_apply(&m, rows, 1, 302000);
     CHECK(m.slots[0].view.power_state == OCTANS_PWR_DISCHARGING);
+    rows[0].battery_parts = 1;
+    rows[0].charging_parts = 5;
+    rows[0].battery_case = 50;
+    octans_merge_apply(&m, rows, 1, 302100);
+    CHECK(m.slots[0].view.charging_parts == 5 && m.slots[0].view.battery_case == 50);
+    rows[0].charging_parts = 0;
+    rows[0].battery_case = -1;
+    octans_merge_apply(&m, rows, 1, 302200);
+    CHECK(!m.slots[0].view.charging_parts && m.slots[0].view.battery_case == -1);
     m.scan_ms = 100;
     poll_result(&m, "dongle", 2, 0);
     CHECK(octans_merge_deferred(&m, "dongle", 2));

@@ -25,6 +25,8 @@ typedef struct octans_bt_battery {
     uint32_t class_of_device; /**< Classic BT 24-bit Class of Device if known */
 } octans_bt_battery_t;
 
+int bt_battery_property(uint32_t type, const uint8_t *value, size_t length);
+
 /** Extract normalized 12-hex Bluetooth MAC address from a Windows PnP instance ID. */
 int octans_bt_extract_mac(const wchar_t *inst_id, char out_mac[16]);
 

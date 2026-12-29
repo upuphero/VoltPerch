@@ -444,6 +444,9 @@ size_t octans_airpods_poll(octans_proto_reading_t *out, size_t max_count, uint64
         r->battery_case = adv.single ? -1 : adv.box;
         r->battery_parts = (uint8_t)(!adv.single &&
                                      (adv.left >= 0 || adv.right >= 0 || adv.box >= 0) ? 1 : 0);
+        if (r->battery_parts) {
+            r->charging_parts = adv.left_charging | (adv.right_charging << 1) | (adv.box_charging << 2);
+        }
         wcsncpy(r->name, name, 63);
         r->name[63] = L'\0';
         wcscpy(r->brand, L"Apple");
