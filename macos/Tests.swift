@@ -7,6 +7,7 @@ private func check(_ value: @autoclosure () -> Bool, line: Int = #line) {
     checks += 1
 }
 
+@MainActor
 private func snapshot(_ panel: Panel, _ file: String, dark: Bool) throws {
     let view = NSHostingView(rootView: panel.environment(\.colorScheme, dark ? .dark : .light))
     view.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
@@ -25,6 +26,7 @@ private func snapshot(_ panel: Panel, _ file: String, dark: Bool) throws {
     window.orderOut(nil)
 }
 
+@MainActor
 func runTests() throws {
     let json = Data(#"""
     {"SPBluetoothDataType":[{"device_connected":[

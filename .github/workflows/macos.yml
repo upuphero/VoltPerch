@@ -1,6 +1,12 @@
 name: macOS Universal
 on:
   workflow_dispatch:
+    inputs:
+      runner:
+        description: Standard GitHub-hosted Mac
+        type: choice
+        default: macos-26-intel
+        options: [macos-26-intel, macos-26, macos-15-intel, macos-15]
   push:
     branches: [main, feature/macos]
     paths: ['macos/**', '.github/workflows/macos.yml', 'core/**', 'engine/**', 'include/**', 'LICENSE', 'NOTICE', 'THIRD_PARTY_NOTICES.md']
@@ -13,7 +19,7 @@ permissions:
 
 jobs:
   package:
-    runs-on: macos-15-intel
+    runs-on: ${{ inputs.runner || 'macos-26-intel' }}
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7.0.1

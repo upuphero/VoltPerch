@@ -108,7 +108,8 @@ enum LocalSources {
         job.standardError = FileHandle.nullDevice
         do { try job.run() } catch { return nil }
         let deadline = DispatchWorkItem {
-            if job.isRunning { job.terminate() }
+            guard job.isRunning else { return }
+            job.terminate()
         }
         DispatchQueue.global().asyncAfter(deadline: .now() + timeout, execute: deadline)
         defer { deadline.cancel() }

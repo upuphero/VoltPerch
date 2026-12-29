@@ -58,7 +58,8 @@ final class Monitor: ObservableObject {
         theme = d.string(forKey: "theme") ?? "system"
         alertsOn = d.bool(forKey: "alerts")
         threshold = d.object(forKey: "threshold") as? Int ?? 20
-        seconds = d.object(forKey: "seconds") as? Int ?? 60
+        let interval = d.integer(forKey: "seconds")
+        seconds = [15,30,60,120,300].contains(interval) ? interval : 60
         passive = d.bool(forKey: "passive")
     }
 

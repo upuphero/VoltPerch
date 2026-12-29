@@ -151,6 +151,11 @@ struct Panel: View {
     @State var settings = false
     @State private var editing: Reading?
     @State private var about = false
+    init(model: Monitor, settings: Bool = false) {
+        self.model = model
+        self._settings = State(initialValue: settings)
+    }
+
     var home: Bool { !settings && editing == nil && !about }
 
     var body: some View {

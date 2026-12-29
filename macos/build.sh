@@ -10,6 +10,7 @@ cp macos/Info.plist "$app/Contents/"
 cp -R macos/zh-Hans.lproj "$res/"
 cp LICENSE NOTICE THIRD_PARTY_NOTICES.md "$res/"
 plutil -lint "$app/Contents/Info.plist" "$res/zh-Hans.lproj/InfoPlist.strings"
+xcrun swift --version
 xcrun swift macos/Icon.swift
 iconutil -c icns "$root/VoltPerch.iconset" -o "$res/VoltPerch.icns"
 
@@ -39,7 +40,7 @@ done
 
 bin="$app/Contents/MacOS/VoltPerch"
 lipo -create "$root/arm64/VoltPerch" "$root/x86_64/VoltPerch" -output "$bin"
-lipo -verify_arch arm64 x86_64 "$bin"
+lipo "$bin" -verify_arch arm64 x86_64
 lipo -info "$bin"
 otool -L "$bin" | tee "$root/imports.txt"
 if grep -E 'CFNetwork|Network\.framework|libcurl|WebKit' "$root/imports.txt"; then exit 1; fi
