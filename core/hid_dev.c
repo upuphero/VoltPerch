@@ -11,7 +11,6 @@
 
 #include <string.h>
 
-#define read_result(dev, method, rid, buf, n) (n)
 
 /* Installed before worker creation, removed only after it joins. */
 static HANDLE stop_event;
@@ -22,7 +21,7 @@ int octans_hid_paused(void) {
     return stop_event && WaitForSingleObject(stop_event, 0) == WAIT_OBJECT_0;
 }
 
-/* A tray or diagnostic launched at another integrity level can own the mutex
+/* A tray or CLI launched at another integrity level can own the mutex
  * with a DACL that refuses another CreateMutexW(MUTEX_ALL_ACCESS). Joining
  * the existing object with only wait/abandon rights keeps every HID poller
  * on the same lock; callers still treat NULL as unavailable. */
@@ -76,7 +75,7 @@ int octans_hid_open(const wchar_t *path, int want_write, int want_read, octans_h
 
     if (hw == INVALID_HANDLE_VALUE) {
         out->last_error = (int)GetLastError();
-        return read_result(out, "open", -1, NULL, -1);
+        return -1;
     }
     out->h_write = hw;
 
@@ -134,11 +133,6 @@ int octans_hid_open(const wchar_t *path, int want_write, int want_read, octans_h
     return 0;
 }
 
-void octans_hid_set_input_buffers(octans_hid_dev_t *dev, unsigned count) {
-    if (dev && dev->can_read && dev->h_read && dev->h_read != INVALID_HANDLE_VALUE)
-        (void)HidD_SetNumInputBuffers(dev->h_read, count);
-}
-
 void octans_hid_close(octans_hid_dev_t *dev) {
     if (!dev) return;
 
@@ -180,8 +174,6 @@ int octans_hid_query_feature(octans_hid_dev_t *dev, uint8_t *query, size_t len, 
     ov.hEvent = dev->h_out_event;
     ResetEvent(ov.hEvent);
     DWORD bytes = 0;
-    const uint8_t rid = query[0];
-    (void)rid; /* Only used by the diagnostic observer. */
     BOOL ok = DeviceIoControl(dev->h_out, IOCTL_HID_GET_FEATURE, query, (DWORD)len,
                               query, (DWORD)len, &bytes, &ov);
     if (!ok && GetLastError() == ERROR_IO_PENDING) {
@@ -189,12 +181,12 @@ int octans_hid_query_feature(octans_hid_dev_t *dev, uint8_t *query, size_t len, 
             CancelIoEx(dev->h_out, &ov);
             GetOverlappedResult(dev->h_out, &ov, &bytes, TRUE);
             dev->last_error = ERROR_TIMEOUT;
-            return read_result(dev, "GetFeature", rid, query, -1);
+            return -1;
         }
         ok = GetOverlappedResult(dev->h_out, &ov, &bytes, FALSE);
     }
     if (!ok) dev->last_error = (int)GetLastError();
-    return read_result(dev, "GetFeature", rid, query, ok && bytes <= len ? (int)bytes : -1);
+    return ok && bytes <= len ? (int)bytes : -1;
 }
 
 static int hid_send_overlapped(octans_hid_dev_t *dev, const uint8_t *buf, size_t len,
@@ -247,31 +239,11 @@ int octans_hid_set_output_timed(octans_hid_dev_t *dev, const uint8_t *buf, size_
     return hid_send_overlapped(dev, buf, len, timeout_ms, 1);
 }
 
-static int hid_write_output_impl(octans_hid_dev_t *dev, const uint8_t *buf, size_t len, int intr_first) {
-    if (!dev || !dev->can_write || dev->h_write == INVALID_HANDLE_VALUE || !buf || len == 0) {
-        return -1;
-    }
-    uint8_t tmp[1024];
-    if (len > sizeof(tmp)) return -1;
-    memcpy(tmp, buf, len);
-
-    if (intr_first) {
-        if (hid_write_overlapped(dev, tmp, len, 250u) == 0) return 0;
-        if (octans_hid_set_output_timed(dev, tmp, len, 250) == 0) return 0;
-    } else {
-        if (octans_hid_set_output_timed(dev, tmp, len, 250) == 0) return 0;
-        if (hid_write_overlapped(dev, tmp, len, 250u) == 0) return 0;
-    }
-    dev->last_error = (int)GetLastError();
-    return -1;
-}
-
 int octans_hid_write_output(octans_hid_dev_t *dev, const uint8_t *buf, size_t len) {
-    return hid_write_output_impl(dev, buf, len, 0);
-}
-
-int octans_hid_write_output_intr(octans_hid_dev_t *dev, const uint8_t *buf, size_t len) {
-    return hid_write_output_impl(dev, buf, len, 1);
+    if (!dev || !dev->can_write || len != dev->output_len) return -1;
+    if (octans_hid_set_output_timed(dev, buf, len, 250) == 0) return 0;
+    if (dev->last_error == ERROR_TIMEOUT) return -1;
+    return hid_write_overlapped(dev, buf, len, 250);
 }
 
 int octans_hid_write_output_intr_timed(octans_hid_dev_t *dev, const uint8_t *buf, size_t len,
@@ -328,7 +300,7 @@ static int hid_read_input_impl(octans_hid_dev_t *dev, uint8_t *buf, size_t cap, 
 
 int octans_hid_read_input(octans_hid_dev_t *dev, uint8_t *buf, size_t cap, uint32_t timeout_ms) {
     int n = hid_read_input_impl(dev, buf, cap, timeout_ms);
-    return read_result(dev, "ReadFile", -1, buf, n);
+    return n;
 }
 
 void octans_hid_drain(octans_hid_dev_t *dev, int max_packets) {

@@ -749,7 +749,8 @@ static void EvaluateLowBatteryAlerts() {
         int thr = GetDeviceAlertThreshold(g_state, d.id);
         auto &delivery = latch->delivery;
         if (!delivery.Active(en, d.power_state == OCTANS_PWR_CHARGING || d.power_state == OCTANS_PWR_FULL,
-                             d.power_state == OCTANS_PWR_DISCHARGING, d.cached_reading != 0,
+                             d.power_state == OCTANS_PWR_DISCHARGING || d.power_state == OCTANS_PWR_UNKNOWN,
+                             d.cached_reading != 0,
                              d.battery_percent, thr + kAlertHysteresisPct)) continue;
         if (alert_uid && delivery.request == alert_uid) ++remaining;
         if (d.battery_percent <= thr && delivery.Ready(now)) trig[trig_n++] = i;

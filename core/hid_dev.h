@@ -46,9 +46,6 @@ typedef struct octans_hid_dev {
  */
 int octans_hid_open(const wchar_t *path, int want_write, int want_read, octans_hid_dev_t *out);
 
-/** Best-effort, per read handle. On failure keep the Windows default. */
-void octans_hid_set_input_buffers(octans_hid_dev_t *dev, unsigned count);
-
 /** Close all handles, cancel any pending I/O, and free preparsed data. */
 void octans_hid_close(octans_hid_dev_t *dev);
 
@@ -58,9 +55,6 @@ int octans_hid_get_feature(octans_hid_dev_t *dev, uint8_t report_id, uint8_t *bu
 /* IOCTL_HID_GET_FEATURE with the device's query as both input and output. */
 int octans_hid_query_feature(octans_hid_dev_t *dev, uint8_t *query, size_t len, uint32_t timeout_ms);
 
-/** Read Input report via HidD_GetInputReport (sets buf[0] = report_id). Returns bytes read or -1. */
-int octans_hid_get_input_report(octans_hid_dev_t *dev, uint8_t report_id, uint8_t *buf, size_t len);
-
 /** Send Feature report (buf[0] = report_id). Returns 0 on success or -1. */
 int octans_hid_set_feature(octans_hid_dev_t *dev, const uint8_t *buf, size_t len);
 
@@ -69,9 +63,6 @@ int octans_hid_set_output_timed(octans_hid_dev_t *dev, const uint8_t *buf, size_
 
 /** Send Output report via HidD_SetOutputReport (fallback WriteFile). Returns 0 or -1. */
 int octans_hid_write_output(octans_hid_dev_t *dev, const uint8_t *buf, size_t len);
-
-/** Send Output report via WriteFile first (fallback HidD_SetOutputReport). Returns 0 or -1. */
-int octans_hid_write_output_intr(octans_hid_dev_t *dev, const uint8_t *buf, size_t len);
 
 /** Send an Output report with overlapped WriteFile only. Returns 0 or -1. */
 int octans_hid_write_output_intr_only(octans_hid_dev_t *dev, const uint8_t *buf, size_t len);

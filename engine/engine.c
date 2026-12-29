@@ -258,9 +258,8 @@ static int standard_hid(octans_engine_t *eng, const octans_hid_info_t *h) {
 }
 
 static void hid_identity(const octans_hid_info_t *h, octans_proto_reading_t *r) {
-    char mac[16];
-    if (h->is_bluetooth && octans_bt_extract_mac(h->path, mac))
-        snprintf(r->stable_id, sizeof(r->stable_id), "bt:%s", mac);
+    if (h->is_bluetooth && h->bt_mac[0])
+        snprintf(r->stable_id, sizeof(r->stable_id), "bt:%s", h->bt_mac);
     else if (!r->stable_id[0] || strstr(r->stable_id, ":slot"))
         snprintf(r->stable_id, sizeof(r->stable_id), "hid:%016llx:%u",
                  (unsigned long long)device_key(h->group_key), r->poll_channel);
@@ -272,7 +271,16 @@ static size_t scan_hid(octans_engine_t *eng, octans_proto_reading_t *r, size_t c
     octans_hid_info_t *hid = eng->hid;
     size_t n = octans_hid_enumerate(hid, OCTANS_MAX_HID_IFACES), count = 0;
     for (size_t i = 0; i < ARRAYSIZE(eng->listeners); ++i) eng->listeners[i].seen = 0;
-    for (size_t i = 0; i < n; ++i) query[i] = !hid[i].open_error;
+    for (size_t i = 0; i < n; ++i) {
+        query[i] = !hid[i].open_error;
+        if (!hid[i].is_bluetooth || !hid[i].bt_mac[0]) continue;
+        uint64_t addr = strtoull(hid[i].bt_mac, NULL, 16);
+        int live = -1;
+        for (size_t j = 0; j < i; ++j)
+            if (!strcmp(hid[i].bt_mac, hid[j].bt_mac) && !hid[j].open_error) live = query[j];
+        if (live < 0) live = octans_bt_query_addr_connected(addr, -1);
+        if (!live) query[i] = 0;
+    }
     if (eng->mode != PASSIVE) {
         count = octans_hidpp_poll_all(&eng->merge, query, hid, n, r, cap);
         for (size_t j = 0; j < count; ++j)
@@ -284,7 +292,13 @@ static size_t scan_hid(octans_engine_t *eng, octans_proto_reading_t *r, size_t c
     }
     for (size_t i = 0; i < n && count < cap && !octans_hid_paused(); ++i) {
         const octans_hid_info_t *h = &hid[i];
-        if (octans_merge_deferred(&eng->merge, h->group_key, 0)) continue;
+        if (!query[i]) continue;
+        if (octans_merge_deferred(&eng->merge, h->group_key, 0)) {
+            uint64_t key = octans_hotplug_path_key(h->path);
+            for (size_t j = 0; j < ARRAYSIZE(eng->listeners); ++j)
+                if (eng->listeners[j].key == key) eng->listeners[j].seen = 1;
+            continue;
+        }
         int claimed = 0;
         for (size_t j = 0; j < count; ++j)
             if (!strcmp(r[j].poll_group, h->group_key)) claimed = 1;
@@ -911,7 +925,7 @@ static int autostart_reg_run_set(int enabled, const wchar_t *exe) {
     return (rc == ERROR_SUCCESS) ? 0 : -1;
 }
 
-enum { STARTUP_QUERY, STARTUP_ENABLE, STARTUP_DISABLE, STARTUP_REFRESH, STARTUP_FIRST };
+enum { STARTUP_QUERY, STARTUP_ENABLE, STARTUP_DISABLE };
 
 static int autostart_missing(HRESULT hr) {
     return hr == HRESULT_FROM_WIN32(ERROR_FILE_NOT_FOUND) ||
@@ -931,7 +945,7 @@ static int autostart_apply(int mode) {
     octans_task_session_t s;
     if (!autostart_current_user_sid(sid, ARRAYSIZE(sid)) || !autostart_task_session_open(&s)) {
         if (mode == STARTUP_DISABLE) (void)autostart_reg_run_set(0, NULL);
-        if (mode == STARTUP_ENABLE || mode == STARTUP_FIRST || (mode == STARTUP_REFRESH && run > 0))
+        if (mode == STARTUP_ENABLE)
             return autostart_reg_run_set(1, exe);
         return -1;
     }
@@ -959,8 +973,6 @@ static int autostart_apply(int mode) {
     }
     if (mode == STARTUP_QUERY) {
         rc = enabled ? 1 : run;
-    } else if (!enabled && run == 0 && (mode == STARTUP_REFRESH || (mode == STARTUP_FIRST && !absent))) {
-        rc = 0;
     } else if (run >= 0) {
         rc = autostart_register(&s, name, sid, exe, enabled ? xml : NULL);
         if (rc > 0) {

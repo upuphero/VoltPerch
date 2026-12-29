@@ -138,7 +138,7 @@ static int razer90_charging(octans_hid_dev_t *dev, size_t flen, uint8_t tx, int 
 uint16_t octans_razer_peer_pid(uint16_t receiver, const uint8_t *buf, size_t len, uint8_t tx) {
     if (!buf || len != 91u || buf[0] || buf[1] != 2 || buf[2] != tx ||
         buf[3] || buf[4] || buf[5] || buf[6] < 7 || buf[6] > 80 ||
-        buf[7] != 0 || buf[8] != 0xBF || buf[9] != 2) return 0;
+        buf[89] != octans_crc_xor(buf, 3, 88) || buf[7] != 0 || buf[8] != 0xBF || buf[9] != 2) return 0;
     for (int i = 10; i <= 13; i += 3) {
         int j = 23 - i;
         if (((buf[i+1] << 8) | buf[i+2]) != receiver || buf[j] != 1) continue;
