@@ -6,3 +6,5 @@ Changes include offline operation, provider selection, device handling, branding
 packaging, tests and documentation. See CHANGELOG.md and Git history.
 This project is not affiliated with or endorsed by Octans.
 GPL-3.0-only. See LICENSE. No warranty.
+
+2026-12-29: Added the macOS port and shared portable protocol parsers.

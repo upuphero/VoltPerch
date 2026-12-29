@@ -1,5 +1,7 @@
 # Device support and evidence
 
+For macOS see the [Mac provider matrix](MACOS.md). The table below describes Windows.
+
 **Verified on physical hardware** — no device model has been physically tested for this fork. A model name below identifies a code path or a candidate for testing. Upstream reports are not VoltPerch hardware results.
 
 | Provider | Verified by replay tests | Implemented but unverified on hardware |
