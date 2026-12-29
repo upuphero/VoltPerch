@@ -47,7 +47,7 @@ watch_ui() {
         sleep 12
         if kill -0 "$pid" 2>/dev/null; then
             sample "$pid" 1 -file "$root/ui-sample.txt" || true
-            awk '/Call graph:/ {n = 36} n > 0 {print; n--}' "$root/ui-sample.txt"
+            awk '/Call graph:/ {n = 180} n > 0 && /Thread_/ && !/main-thread/ {exit} n > 0 {print; n--}' "$root/ui-sample.txt"
         fi
     ) &
     local observer=$!

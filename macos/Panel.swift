@@ -1,6 +1,15 @@
 import SwiftUI
 import AppKit
 
+private let brandIcon: NSImage = {
+    #if TESTING
+    let file = "build/mac/VoltPerch.app/Contents/Resources/VoltPerch.icns"
+    #else
+    let file = Bundle.main.path(forResource: "VoltPerch", ofType: "icns") ?? ""
+    #endif
+    return NSImage(contentsOfFile: file) ?? NSImage(size: NSSize(width: 64, height: 64))
+}()
+
 private let icons = ["computermouse", "keyboard", "headphones", "airpodspro",
                      "gamecontroller", "rectangle.and.hand.point.up.left", "speaker.wave.2", "battery.75"]
 
@@ -199,7 +208,7 @@ struct Panel: View {
         VStack(spacing: 0) {
             HStack(spacing: 10) {
                 if home {
-                    Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 34, height: 34)
+                    Image(nsImage: brandIcon).resizable().frame(width: 34, height: 34)
                 } else {
                     Button { editing = nil; settings = false; about = false } label: {
                         Image(systemName: "chevron.left").frame(width: 26, height: 30)
@@ -225,7 +234,7 @@ struct Panel: View {
                     Editor(model: model, row: row) { editing = nil }
                 } else if about {
                     VStack(spacing: 12) {
-                        Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 76, height: 76)
+                        Image(nsImage: brandIcon).resizable().frame(width: 76, height: 76)
                         Text("VoltPerch 0.1.0").font(.title2.bold())
                         Text(model.text("Offline peripheral battery monitor", "离线外设电量监控"))
                         Text("GPL-3.0-only").foregroundColor(.secondary)

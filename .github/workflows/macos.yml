@@ -45,6 +45,7 @@ jobs:
         timeout-minutes: 2
         run: bash macos/build.sh smoke
       - name: Build DMG and ZIP with matching source
+        if: ${{ !cancelled() && steps.compile.outcome == 'success' }}
         timeout-minutes: 3
         run: bash macos/build.sh package
       - uses: actions/upload-artifact@v7.0.2

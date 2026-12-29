@@ -17,7 +17,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         popover.delegate = self
         popover.behavior = .transient
         popover.animates = !smoke
-        popover.contentViewController = NSHostingController(rootView: Panel(model: monitor))
+        let host = NSHostingController(rootView: Panel(model: monitor))
+        host.sizingOptions = []
+        host.view.frame = NSRect(x: 0, y: 0, width: 372, height: 486)
+        popover.contentViewController = host
+        popover.contentSize = host.view.frame.size
         monitor.statusChanged = { [weak self] in self?.update() }
         update()
         if !smoke { monitor.start() }
@@ -71,6 +75,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         if #available(macOS 14, *) { NSApp.activate() }
         else { NSApp.activate(ignoringOtherApps: true) }
         if button.window != nil && !button.bounds.isEmpty {
+            if smoke { print("Presenting from status button"); fflush(stdout) }
             popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
         }
         // The menu bar can be unavailable at login or on a virtual display.
@@ -123,11 +128,13 @@ struct VoltPerch {
             return
         }
         #endif
-        if CommandLine.arguments.contains("--smoke") { alarm(20) }
+        if CommandLine.arguments.contains("--smoke") {
+            alarm(65)
+            UserDefaults.standard.register(defaults: ["NSApplicationCrashOnExceptions": true])
+        }
         let app = NSApplication.shared
         app.setActivationPolicy(.accessory)
         #if TESTING
-        app.applicationIconImage = NSImage(contentsOfFile: "build/mac/VoltPerch.app/Contents/Resources/VoltPerch.icns")
         try runTests()
         #else
         let delegate = AppDelegate()
