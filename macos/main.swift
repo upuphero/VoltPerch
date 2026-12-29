@@ -18,7 +18,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         update()
         if smoke {
             // The signed bundle exercises its real status item and popover without TCC prompts.
-            toggle()
+            DispatchQueue.main.async { self.toggle() }
             DispatchQueue.main.asyncAfter(deadline: .now() + 1) {
                 guard self.item.button != nil, self.popover.isShown else { exit(1) }
                 self.popover.performClose(nil)
@@ -72,6 +72,7 @@ struct VoltPerch {
             return
         }
 
+        if CommandLine.arguments.contains("--smoke") { alarm(20) }
         let app = NSApplication.shared
         app.setActivationPolicy(.accessory)
         #if TESTING

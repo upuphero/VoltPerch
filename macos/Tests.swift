@@ -9,6 +9,8 @@ private func check(_ value: @autoclosure () -> Bool, line: Int = #line) {
 
 @MainActor
 private func snapshot(_ panel: Panel, _ file: String, dark: Bool) throws {
+    print("Rendering " + file)
+    fflush(stdout)
     let view = NSHostingView(rootView: panel.environment(\.colorScheme, dark ? .dark : .light))
     view.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
     let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 372, height: 486),
@@ -28,6 +30,9 @@ private func snapshot(_ panel: Panel, _ file: String, dark: Bool) throws {
 
 @MainActor
 func runTests() throws {
+    alarm(45)
+    print("Testing local battery readers")
+    fflush(stdout)
     let json = Data(#"""
     {"SPBluetoothDataType":[{"device_connected":[
       {"AirPods Pro":{"device_address":"00:00:00:00:00:01","device_batteryLevelLeft":"80 %",

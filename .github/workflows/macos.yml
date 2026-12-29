@@ -24,20 +24,29 @@ concurrency:
 jobs:
   package:
     runs-on: ${{ inputs.runner || 'macos-26-intel' }}
-    timeout-minutes: 15
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
-      - name: Build both architectures, run tests and package
-        run: bash macos/build.sh
-      - uses: actions/upload-artifact@v7.0.2
-        with:
-          name: VoltPerch-macOS
-          path: dist/mac/
-          if-no-files-found: error
+      - name: Compile and verify universal app
+        run: bash macos/build.sh compile
+      - name: Native tests and UI previews
+        timeout-minutes: 4
+        run: bash macos/build.sh test
       - uses: actions/upload-artifact@v7.0.2
         with:
           name: macOS-test-previews
           path: build/mac/*.png
+          if-no-files-found: error
+      - name: Launch signed menu bar app
+        timeout-minutes: 2
+        run: bash macos/build.sh smoke
+      - name: Build DMG and ZIP with matching source
+        timeout-minutes: 3
+        run: bash macos/build.sh package
+      - uses: actions/upload-artifact@v7.0.2
+        with:
+          name: VoltPerch-macOS
+          path: dist/mac/
           if-no-files-found: error
