@@ -1,0 +1,60 @@
+name: Windows build
+on:
+  workflow_dispatch:
+  workflow_call:
+  push:
+    branches: [main, refactor/offline-minimal]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-2025
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Configure LLVM-MinGW UCRT
+        shell: pwsh
+        run: |
+          $base = 'llvm-mingw-20261215-ucrt-x86_64'
+          $zip = "$env:RUNNER_TEMP/llvm.zip"
+          curl.exe --retry 3 -fsSL "https://github.com/mstorsjo/llvm-mingw/releases/download/20261215/$base.zip" -o $zip
+          if ((Get-FileHash $zip).Hash -ne '3a8a99a53ba23f48e8f9c41214e3170a97aeb1b0b7d9dd2eb4e2c514669a2797') { throw 'LLVM checksum mismatch' }
+          tar.exe -xf $zip -C $env:RUNNER_TEMP
+          if ($LASTEXITCODE) { throw 'Extraction failed' }
+          "$env:RUNNER_TEMP/$base/bin" >> $env:GITHUB_PATH
+      - name: Build, replay and check offline operation
+        shell: pwsh
+        run: |
+          clang --version
+          ./build.ps1
+      - name: Smoke test and idle sample
+        shell: pwsh
+        run: ./tests/smoke.ps1
+      - name: Package with Inno Setup 6
+        shell: pwsh
+        run: |
+          $compiler = "$env:RUNNER_TEMP/inno.exe"
+          curl.exe --retry 3 -fsSL https://github.com/jrsoftware/issrc/releases/download/is-6_7_4/innosetup-6.7.4.exe -o $compiler
+          if ((Get-FileHash $compiler).Hash -ne 'a549929319f9120716677c685535ca4671e4b937b5fdc87e2585f32d8eb30e8c') { throw 'Inno checksum mismatch' }
+          $install = Start-Process $compiler -ArgumentList '/CURRENTUSER','/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/DIR=C:\Inno6' -Wait -PassThru -WindowStyle Hidden
+          if ($install.ExitCode) { throw 'Inno setup failed' }
+          ./installer/package.ps1 -Compiler C:\Inno6\ISCC.exe
+          git archive --format=zip -o dist/VoltPerch-source.zip HEAD
+          if ($LASTEXITCODE) { throw 'Source archive failed' }
+          $hash = (Get-FileHash dist/VoltPerch-source.zip).Hash.ToLowerInvariant()
+          "$hash  VoltPerch-source.zip" | Add-Content -Encoding ascii dist/SHA256SUMS.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: VoltPerch-x64
+          path: |
+            build/VoltPerch.exe
+            build/voltperch-cli.exe
+            dist/VoltPerch*
+            dist/SHA256SUMS.txt
+          if-no-files-found: error
