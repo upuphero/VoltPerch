@@ -5,7 +5,6 @@
 #include "ui_fonts.h"
 #include "ui_panel.h"
 #include "ui_settings_dlg.h"
-#include "ui_feedback_dlg.h"
 #include <stdio.h>
 
 namespace octans_ui {
@@ -1153,12 +1152,6 @@ static void RenderMenuToDC(MenuState &m, HDC target_dc) {
                 const wchar_t *ab_lbl = Tr(STR_ABOUT_OCTANS);
                 rt->DrawText(ab_lbl, static_cast<UINT32>(wcslen(ab_lbl)), m.fmt_item.Get(),
                              MakeRect(m.rc_about.left + 32.0f, m.rc_about.top, m.rc_about.right - 56.0f, m.rc_about.bottom), b.Get());
-                if (st.auto_check_updates && st.update_available) {
-                    b->SetColor(accent);
-                    const wchar_t *nv_lbl = Tr(STR_NEW_VERSION_BADGE);
-                    rt->DrawText(nv_lbl, static_cast<UINT32>(wcslen(nv_lbl)), m.fmt_right.Get(),
-                                 MakeRect(m.rc_about.right - 56.0f, m.rc_about.top, m.rc_about.right - 10.0f, m.rc_about.bottom), b.Get());
-                }
 
                 /* 9. Quit Octans */
                 draw_row_bg(m.rc_quit, HIT_QUIT, true);
@@ -1613,7 +1606,6 @@ static LRESULT CALLBACK AppleMenuProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
                             if (PanelIsVisible()) {
                                 PanelHide();
                             }
-                            ShowPendingSettingsPage();
                             break;
                         }
                         if (!m->done) {

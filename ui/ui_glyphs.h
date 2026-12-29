@@ -173,14 +173,6 @@ void DrawMoreIcon(
     float radius
 );
 
-/* Speech-bubble feedback glyph used by the Settings row. */
-void DrawFeedbackGlyph(
-    ID2D1RenderTarget *rt,
-    ID2D1Brush *brush,
-    ID2D1StrokeStyle *round_cap_style,
-    float cx, float cy,
-    float half_size
-);
 
 /* Shared orbital spinner (formerly private to the About sheet). */
 void DrawOrbitalSpinner(

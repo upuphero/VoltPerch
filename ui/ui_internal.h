@@ -43,11 +43,9 @@ static constexpr UINT WM_APP_DEVICES_UPDATED  = WM_APP + 11;
 static constexpr UINT WM_APP_SHOW_PANEL       = WM_APP + 12;
 static constexpr UINT WM_APP_HIDE_PANEL       = WM_APP + 13;
 static constexpr UINT WM_APP_THEME_CHANGED         = WM_APP + 14;
-static constexpr UINT WM_APP_BG_UPDATE_DONE        = WM_APP + 15;
 static constexpr UINT WM_APP_TASKBAR_RIGHT_CLICK   = WM_APP + 16;
 static constexpr UINT WM_APP_TASKBAR_STATE_CHANGED = WM_APP + 17;
 static constexpr UINT WM_APP_TASKBAR_PROBE_DONE    = WM_APP + 18;
-static constexpr UINT WM_APP_DIAG_READY            = WM_APP + 19;
 static constexpr UINT WM_APP_SETTINGS_CONTENT     = WM_APP + 20;
 static constexpr UINT WM_APP_DISMISS_FOR_PANEL    = WM_APP + 21;
 
@@ -307,7 +305,6 @@ static inline void DisableWindowIme(HWND hwnd) {
 
 /* Coalesce UI teardown on the host window, including nested popups. */
 void ScheduleIdleCleanup(UINT delay_ms = 1200u);
-void ScheduleDiagnosticCleanup();
 
 /* Optional internal hook for standalone demo_main.cpp (never exposed in octans_ui_api.h). */
 struct DemoMenuHooks {
@@ -344,7 +341,7 @@ struct DisplayPrefs {
     int capsule_transparency = 0;
     ThemeMode theme_mode = THEME_MODE_SYSTEM;
     bool nebula_white = false;
-    int poll_interval_seconds = 15;
+    int poll_interval_seconds = 60;
 };
 
 enum DisplayField : unsigned {
@@ -402,12 +399,6 @@ struct UiState : DisplayPrefs {
     AutoTaskbarEntry auto_entries[MAX_DEVICES] = {};
     size_t auto_count = 0;
 
-    /* Lightweight daily background version check (read-only, user-toggleable) */
-    bool auto_check_updates = true;
-    uint64_t last_update_check_sec = 0;
-    bool update_available = false;
-    bool update_check_running = false;
-    char update_version[32] = {};
 
     octans_backend_ops_t ops = {};
     void (*request_background_refresh)(void *ctx) = nullptr;
@@ -513,7 +504,6 @@ void ActionSetTrayScale(float scale);
 void ActionResetPanelPosition();
 void ActionSavePanelPosition(int x, int y);
 void ActionToggleAutostart();
-void ActionToggleAutoCheckUpdates();
 void ActionToggleSleepingCapsules();
 int DeviceQueryMode(const char *id);
 bool SetDeviceQueryMode(const char *id, int mode);
@@ -525,14 +515,6 @@ void ActionTaskbarRightClick(int screen_x, int screen_y, const char *device_id);
 void ActionTaskbarAvailabilityChanged();
 void ActionSetLanguage(UiLanguage lang);
 void ActionShowAboutDialog();
-void ActionShowFeedbackWindow(HMONITOR monitor);
-using DiagnosticHandler = void (*)(int, const char *, size_t);
-bool RequestDiagnostic(const octans_diag_request_t &req, DiagnosticHandler handler);
-void DiscardDiagnostic(DiagnosticHandler handler);
-/* Demo-only visual preview hook: pre-fill the feedback draft so the window
- * opens in a chosen finished state. kind: 0 adapt, 1 bug, 2 idea. When
- * sheet_open is set the diagnostic viewer layer is opened too. */
-void FeedbackSeedDraftForDemo(int kind, int diag_done, int sheet_open);
 void ActionRunDemoAction(int action_id);
 void ActionRequestQuit();
 void ActionSetDemoHooks(const DemoMenuHooks *hooks);

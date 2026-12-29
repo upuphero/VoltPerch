@@ -28,60 +28,6 @@ Write-Host "Using toolchain: $binDir"
 New-Item -ItemType Directory -Force -Path "build" | Out-Null
 New-Item -ItemType Directory -Force -Path "build\obj_ui" | Out-Null
 New-Item -ItemType Directory -Force -Path "build\obj_app" | Out-Null
-New-Item -ItemType Directory -Force -Path "build\gen" | Out-Null
-
-# ---------------------------------------------------------------------------
-# Feedback direct-channel credentials: build-time only, never committed.
-# Sources: OCTANS_FB_TOKEN / OCTANS_FB_SECRET environment variables or
-# .secrets\feedback.env (gitignored). Missing credentials disable route A.
-# ---------------------------------------------------------------------------
-$fbToken = $env:OCTANS_FB_TOKEN
-$fbSecret = $env:OCTANS_FB_SECRET
-$fbEnvFile = ".secrets\feedback.env"
-if (Test-Path $fbEnvFile) {
-    foreach ($line in (Get-Content $fbEnvFile -Encoding UTF8)) {
-        if ($line -match '^\s*(?:OCTANS_FB_)?TOKEN\s*=\s*(.+?)\s*$') { if (-not $fbToken) { $fbToken = $matches[1] } }
-        elseif ($line -match '^\s*(?:OCTANS_FB_)?SECRET\s*=\s*(.+?)\s*$') { if (-not $fbSecret) { $fbSecret = $matches[1] } }
-    }
-}
-$fbHeader = "build\gen\octans_fb_blob.h"
-if ($fbToken -and $fbSecret) {
-    $rawBytes = [System.Text.Encoding]::UTF8.GetBytes("$fbToken|$fbSecret")
-    $fbKey = Get-Random -Minimum 1 -Maximum 255
-    $obf = foreach ($b in $rawBytes) {
-        $x = $b -bxor $fbKey
-        (($x -shl 3) -bor ($x -shr 5)) -band 0xFF
-    }
-    $arr = ($obf | ForEach-Object { "0x{0:X2}" -f $_ }) -join ", "
-    $keyStr = "0x{0:X2}" -f $fbKey
-    $content = @"
-#ifndef OCTANS_FB_BLOB_GENERATED
-#define OCTANS_FB_BLOB_GENERATED 1
-static const unsigned char kFbBlob[] = { $arr };
-static const unsigned int kFbBlobLen = $($rawBytes.Length);
-static const unsigned char kFbBlobKey = $keyStr;
-#endif
-"@
-    Set-Content -Path $fbHeader -Value $content -Encoding ASCII
-    Write-Host "[feedback] direct channel: ENABLED"
-} else {
-    $content = @"
-#ifndef OCTANS_FB_BLOB_GENERATED
-#define OCTANS_FB_BLOB_GENERATED 1
-static const unsigned char kFbBlob[] = { 0 };
-static const unsigned int kFbBlobLen = 0;
-static const unsigned char kFbBlobKey = 0;
-#endif
-"@
-    Set-Content -Path $fbHeader -Value $content -Encoding ASCII
-    Write-Host "[feedback] direct channel: DISABLED"
-}
-
-# Remove legacy lowercase build\octans.exe so NTFS preserves exact Octans.exe casing
-Get-ChildItem "build" -Filter "octans.exe" -ErrorAction SilentlyContinue |
-    Where-Object { $_.Name -ceq "octans.exe" } |
-    ForEach-Object { Remove-Item -Force $_.FullName }
-
 $coreSources = @(
     "core\hid_enum.c",
     "core\hid_dev.c",
@@ -116,12 +62,7 @@ $uiSources = @(
     "ui\ui_tray.cpp",
     "ui\ui_taskbar.cpp",
     "ui\ui_rename_dlg.cpp",
-    "ui\ui_updater.cpp",
     "ui\ui_about_dlg.cpp",
-    "ui\ui_feedback_dlg.cpp",
-    "ui\ui_diagnostics.cpp",
-    "ui\ui_agent_dlg.cpp",
-    "ui\ui_feedback_send.cpp",
     "ui\ui_settings_dlg.cpp",
     "ui\ui_menu.cpp",
     "ui\ui_panel.cpp",
@@ -168,18 +109,13 @@ $uiFlags = @(
     "-std=c++17", "-fno-exceptions", "-fno-rtti", "-fno-threadsafe-statics",
     "-Wall", "-Wextra", "-Wshadow",
     "-DUNICODE", "-D_UNICODE", "-DWIN32_LEAN_AND_MEAN", "-DNOMINMAX",
-    "-Iinclude", "-Iui", "-Ibuild\gen"
+    "-Iinclude", "-Iui"
 )
 if ($DebugBuild) {
     $uiFlags += @("-O0", "-g")
 } else {
     $uiFlags += @("-Oz", "-ffunction-sections", "-fdata-sections")
 }
-
-& clang++ @uiFlags -nostdlib++ tests\test_updater.cpp -lshell32 -luser32 -o build\test_updater.exe
-if ($LASTEXITCODE -ne 0) { throw "Updater test compilation failed" }
-& .\build\test_updater.exe
-if ($LASTEXITCODE -ne 0) { throw "Updater tests failed" }
 
 & clang++ @uiFlags -nostdlib++ tests\test_alert.cpp -o build\test_alert.exe
 if ($LASTEXITCODE -ne 0) { throw "Alert test compilation failed" }
@@ -249,20 +185,6 @@ if (-not $DebugBuild) {
 $allLibs = ($backendLibs + $uiLibs) | Select-Object -Unique
 & clang++ @linkFlags @appObjs $libOut @allLibs -o "build\Octans.exe"
 if ($LASTEXITCODE -ne 0) { throw "Link failed for build\Octans.exe" }
-Copy-Item -LiteralPath "installer\Octans-Diagnostics.cmd" -Destination "build\Octans-Diagnostics.cmd" -Force
-
-# Stage private Anthropic Serif font beside executable
-$srcFont = "ui\fonts\AnthropicSerifWebText.ttf"
-if (Test-Path $srcFont) {
-    New-Item -ItemType Directory -Force -Path "build\fonts" | Out-Null
-    $stagedFont = "build\fonts\AnthropicSerifWebText.ttf"
-    # Windows may still have an unchanged private font mapped after preview.
-    if (!(Test-Path -LiteralPath $stagedFont -PathType Leaf) -or
-        (Get-FileHash -LiteralPath $srcFont).Hash -ne (Get-FileHash -LiteralPath $stagedFont).Hash) {
-        Copy-Item -Force -LiteralPath $srcFont -Destination $stagedFont
-    }
-}
-
 Write-Host "`n[6/7] Checking binary footprints..."
 $cliItem = Get-Item "build\octans-cli.exe"
 $appItem = Get-Item "build\Octans.exe"
