@@ -113,24 +113,6 @@ static int name_is_apple_audio(const wchar_t *name) {
     return 0;
 }
 
-const wchar_t *octans_apple_model_name(uint16_t pid) {
-    switch (pid) {
-    case 0x2002u: return L"AirPods (1st gen)";
-    case 0x200Au: return L"AirPods Max";
-    case 0x200Eu: return L"AirPods Pro";
-    case 0x200Fu: return L"AirPods (2nd gen)";
-    case 0x2013u: return L"AirPods (3rd gen)";
-    case 0x2014u: return L"AirPods Pro 2";
-    case 0x2019u: return L"AirPods 4";
-    case 0x201Bu: return L"AirPods 4 (ANC)";
-    case 0x201Fu: return L"AirPods Max (USB-C)";
-    case 0x2024u: return L"AirPods Pro 2 (USB-C)";
-    case 0x2027u: return L"AirPods Pro 3";
-    case 0x202Du: return L"AirPods Max 2";
-    default: return NULL;
-    }
-}
-
 /* ============================================================================
  * Advertisement selection (pure)
  * ============================================================================ */

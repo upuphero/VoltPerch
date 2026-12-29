@@ -1,12 +1,16 @@
 # Build and test
 
-## GitHub Actions
+## macOS
+
+See the [macOS build guide](MACOS.md). The macOS Universal workflow creates both architectures, an app bundle, DMG, ZIP, checksums and matching source using GitHub-hosted macOS runners.
+
+## Windows GitHub Actions
 
 Select **Windows build** in Actions and run it on a branch, or push to main or the development branch. Pull requests targeting main run the same job. Actions uses a Windows 2025 runner, the x86-64 UCRT archive from LLVM-MinGW 20261215 and Inno Setup 6.7.4. Download URLs and SHA-256 checks are in [.github/workflows/build.yml](../.github/workflows/build.yml). No credentials or hardware are needed. The manual release preparation workflow creates artifacts only.
 
 Download VoltPerch-x64. Its build folder contains the GUI and CLI. The dist folder contains setup, portable ZIP, source ZIP from the exact checked-out commit, and SHA256SUMS.txt. Keep all four together. Artifacts expire. Before redistributing binaries, make the matching complete source, license, build scripts and instructions available alongside them.
 
-## Independent builds
+## Independent Windows builds
 
 Use a fresh checkout and PowerShell 7 on Windows x64. Place the bin directory from the pinned LLVM-MinGW UCRT archive first on PATH. Check that clang, clang++, llvm-ar, llvm-objdump and windres resolve there. No Python, Visual Studio, private fonts, tokens or submodules are required.
 

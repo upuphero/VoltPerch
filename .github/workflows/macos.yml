@@ -1,0 +1,55 @@
+name: macOS Universal
+on:
+  workflow_dispatch:
+    inputs:
+      runner:
+        description: Standard GitHub-hosted Mac
+        type: choice
+        default: macos-26-intel
+        options: [macos-26-intel, macos-26, macos-15-intel, macos-15]
+  push:
+    branches: [main, feature/macos]
+    paths: ['macos/**', '.github/workflows/macos.yml', 'core/**', 'engine/**', 'include/**', 'LICENSE', 'NOTICE', 'THIRD_PARTY_NOTICES.md']
+  pull_request:
+    branches: [main]
+    paths: ['macos/**', '.github/workflows/macos.yml', 'core/**', 'engine/**', 'include/**', 'LICENSE', 'NOTICE', 'THIRD_PARTY_NOTICES.md']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: macos-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  package:
+    runs-on: ${{ inputs.runner || 'macos-26-intel' }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - name: Compile and verify universal app
+        id: compile
+        run: bash macos/build.sh compile
+      - name: Native tests and UI previews
+        timeout-minutes: 4
+        run: bash macos/build.sh test
+      - uses: actions/upload-artifact@v7.0.2
+        with:
+          name: macOS-test-previews
+          path: build/mac/*.png
+          if-no-files-found: error
+      - name: Launch signed menu bar app
+        if: ${{ !cancelled() && steps.compile.outcome == 'success' }}
+        timeout-minutes: 2
+        run: bash macos/build.sh smoke
+      - name: Build DMG and ZIP with matching source
+        if: ${{ !cancelled() && steps.compile.outcome == 'success' }}
+        timeout-minutes: 3
+        run: bash macos/build.sh package
+      - uses: actions/upload-artifact@v7.0.2
+        with:
+          name: VoltPerch-macOS
+          path: dist/mac/
+          if-no-files-found: error

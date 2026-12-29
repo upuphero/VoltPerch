@@ -1,6 +1,10 @@
 # Architecture
 
-## Process boundaries
+## Shared code and macOS
+
+engine/frame.c, engine/*_packets.c and core/hid_percent.c provide portable C calculations and packet parsing. macos/HID.m adapts IOKit to the shared C code. Bluetooth.swift and Battery.swift read and normalize Bluetooth data. Monitor.swift merges snapshots, handles preferences and alerts, and feeds a SwiftUI panel hosted by AppKit. See [macOS](MACOS.md).
+
+## Windows process boundaries
 
 VoltPerch.exe owns a per-session mutex and a hidden control window. The main Win32 message thread owns the Direct2D/DirectWrite panel, settings, theme, tray icons, alerts and taskbar overlays. A worker serializes discovery, suspend/resume, hotplug changes, timed polls and manual requests. A polling mutex also coordinates the CLI. No service or driver is installed.
 
