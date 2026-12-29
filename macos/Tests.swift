@@ -17,6 +17,16 @@ private func snapshot(_ panel: Panel, _ file: String, dark: Bool) throws {
     guard let cg = renderer.cgImage else { fatalError("No preview image") }
     check(cg.width == 744 && cg.height == 972)
     let bitmap = NSBitmapImageRep(cgImage: cg)
+    // Regression check: lazy containers can render a header and a blank body.
+    var ink = 0
+    let backdrop = bitmap.colorAt(x: 4, y: 400)!.usingColorSpace(.deviceRGB)!
+    for y in stride(from: 220, to: 825, by: 6) {
+        for x in stride(from: 40, to: 700, by: 6) {
+            let color = bitmap.colorAt(x: x, y: y)!.usingColorSpace(.deviceRGB)!
+            if abs(color.redComponent - backdrop.redComponent) > 0.15 { ink += 1 }
+        }
+    }
+    check(ink > 40)
     let png = bitmap.representation(using: .png, properties: [:])!
     check(png.count > 2500)
     try png.write(to: URL(fileURLWithPath: "build/mac/\(file).png"))

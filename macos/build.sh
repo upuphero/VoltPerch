@@ -82,7 +82,7 @@ bundle() {
 
 smoke() {
     echo "Checking the passive HID reader"
-    "$bin" --cached-hid | plutil -lint -- -
+    "$bin" --cached-hid | "$root/tests" --verify-hid
     echo "Opening the signed menu bar bundle"
     watch_ui "$bin" --smoke
 }

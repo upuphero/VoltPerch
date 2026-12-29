@@ -110,39 +110,76 @@ private struct Editor: View {
     }
 }
 
+private struct ChoiceStrip<Value: Hashable>: View {
+    let name: String
+    let entries: [(Value, String)]
+    @Binding var selection: Value
+    var body: some View {
+        HStack(spacing: 8) {
+            Text(name).frame(width: 86, alignment: .leading)
+            HStack(spacing: 2) {
+                ForEach(entries.indices, id: \.self) { i in
+                    let item = entries[i]
+                    let selected = selection == item.0
+                    Button { selection = item.0 } label: {
+                        Text(item.1).font(.system(size: 12, weight: selected ? .semibold : .regular))
+                            .lineLimit(1).minimumScaleFactor(0.8)
+                            .frame(maxWidth: .infinity, minHeight: 24)
+                            .foregroundColor(selected ? .white : .primary)
+                            .background(selected ? Color.accentColor : .clear, in: RoundedRectangle(cornerRadius: 6))
+                    }.buttonStyle(.plain).accessibilityAddTraits(selected ? .isSelected : [])
+                }
+            }.padding(3).background(Color.secondary.opacity(0.12), in: RoundedRectangle(cornerRadius: 8))
+        }
+    }
+}
+
+private struct SwitchRow: View {
+    let title: String
+    @Binding var value: Bool
+    var body: some View {
+        Button { value.toggle() } label: {
+            HStack {
+                Text(title)
+                Spacer()
+                Capsule().fill(value ? Color.accentColor : Color.secondary.opacity(0.35))
+                    .frame(width: 34, height: 20)
+                    .overlay(alignment: value ? .trailing : .leading) {
+                        Circle().fill(.white).frame(width: 16, height: 16).padding(2)
+                    }
+            }.contentShape(Rectangle())
+        }.buttonStyle(.plain).accessibilityValue(value ? "On" : "Off")
+    }
+}
+
 private struct Preferences: View {
     @ObservedObject var model: Monitor
     var body: some View {
-        Form {
-            Picker(model.text("Language","语言"), selection: $model.language) {
-                Text(model.text("System","跟随系统")).tag("system")
-                Text("English").tag("en")
-                Text("简体中文").tag("zh")
-            }
-            Picker(model.text("Appearance","外观"), selection: $model.theme) {
-                Text(model.text("System","跟随系统")).tag("system")
-                Text(model.text("Light","浅色")).tag("light")
-                Text(model.text("Dark","深色")).tag("dark")
-            }
-            Picker(model.text("Refresh every","轮询间隔"), selection: $model.seconds) {
-                ForEach([15,30,60,120,300], id: \.self) { n in
-                    Text("\(n) " + model.text("seconds", "秒")).tag(n)
-                }
-            }
-            Toggle(model.text("Passive only", "仅被动读取"), isOn: $model.passive)
+        VStack(alignment: .leading, spacing: 12) {
+            ChoiceStrip(name: model.text("Language","语言"),
+                        entries: [("system",model.text("System","系统")),("en","English"),("zh","简体中文")],
+                        selection: $model.language)
+            ChoiceStrip(name: model.text("Appearance","外观"),
+                        entries: [("system",model.text("System","系统")),("light",model.text("Light","浅色")),
+                                  ("dark",model.text("Dark","深色"))], selection: $model.theme)
+            ChoiceStrip(name: model.text("Interval (s)","间隔（秒）"),
+                        entries: [15,30,60,120,300].map { ($0, String($0)) }, selection: $model.seconds)
+            Divider()
+            SwitchRow(title: model.text("Passive only","仅被动读取"), value: $model.passive)
             Text(model.text("Skip direct BLE and USB queries for wake-sensitive devices.",
                             "适合容易被唤醒的设备，跳过 BLE 和 USB 主动查询。"))
-                .font(.caption).foregroundColor(.secondary)
-            Toggle(model.text("Open at login","登录时启动"), isOn: Binding(
+                .font(.caption).foregroundColor(.secondary).fixedSize(horizontal: false, vertical: true)
+            SwitchRow(title: model.text("Open at login","登录时启动"), value: Binding(
                 get: { model.startup }, set: model.toggleLogin))
-            Toggle(model.text("Low battery alerts","低电量提醒"), isOn: Binding(
+            SwitchRow(title: model.text("Low battery alerts","低电量提醒"), value: Binding(
                 get: { model.alertsOn }, set: model.toggleAlerts))
             if model.alertsOn {
                 Stepper(model.text("Threshold ", "提醒阈值 ") + "\(model.threshold)%",
                         value: $model.threshold, in: 5...50, step: 5)
             }
             if !model.problem.isEmpty { Text(model.problem).font(.caption).foregroundColor(.orange) }
-        }.formStyle(.grouped)
+            Spacer(minLength: 0)
+        }.padding(18)
     }
 }
 
@@ -244,17 +281,24 @@ struct Panel: View {
                     .font(.callout).multilineTextAlignment(.center).foregroundColor(.secondary)
                 Spacer()
             } else {
-                ScrollView {
-                    LazyVStack(spacing: 9) {
-                        ForEach(model.rows) { row in
-                            DeviceCard(model: model, row: row) { editing = row }
-                        }
-                        Text(model.text("Pin up to three readings to the menu bar. ~ means estimated.",
-                                        "最多可将三个读数固定到菜单栏。~ 表示估算值。"))
-                            .font(.caption).foregroundColor(.secondary).padding(.vertical, 4)
-                    }.padding(.horizontal, 14).padding(.bottom, 9)
+                if model.rows.count <= 3 {
+                    cards
+                    Spacer(minLength: 0)
+                } else {
+                    ScrollView { cards }
                 }
             }
         }
+    }
+
+    private var cards: some View {
+        VStack(spacing: 9) {
+            ForEach(model.rows) { row in
+                DeviceCard(model: model, row: row) { editing = row }
+            }
+            Text(model.text("Pin up to three readings to the menu bar. ~ means estimated.",
+                            "最多可将三个读数固定到菜单栏。~ 表示估算值。"))
+                .font(.caption).foregroundColor(.secondary).padding(.vertical, 4)
+        }.padding(.horizontal, 14).padding(.bottom, 9)
     }
 }

@@ -78,6 +78,15 @@ struct VoltPerch {
             return
         }
 
+        #if TESTING
+        if CommandLine.arguments.contains("--verify-hid") {
+            let raw = FileHandle.standardInput.readDataToEndOfFile()
+            let rows = try JSONDecoder().decode([Reading].self, from: raw)
+            guard rows.allSatisfy({ (0...100).contains($0.percent) }) else { exit(1) }
+            print("Passive HID JSON passed")
+            return
+        }
+        #endif
         if CommandLine.arguments.contains("--smoke") { alarm(20) }
         let app = NSApplication.shared
         app.setActivationPolicy(.accessory)
