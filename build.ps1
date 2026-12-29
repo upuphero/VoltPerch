@@ -90,14 +90,16 @@ if ($LASTEXITCODE -ne 0) { throw "Alert test compilation failed" }
 if ($LASTEXITCODE -ne 0) { throw "Alert tests failed" }
 
 $uiObjs = @()
+$errors = @()
 foreach ($src in $uiSources) {
     $name = [System.IO.Path]::GetFileNameWithoutExtension($src)
     $objPath = "build\obj_ui\$name.o"
     & clang++ @uiFlags -c $src -o $objPath
-    if ($LASTEXITCODE -ne 0) { throw "Compilation failed for $src" }
+    if ($LASTEXITCODE -ne 0) { $errors += $src }
     $uiObjs += $objPath
 }
 
+if ($errors.Count) { throw "Compilation failed for $errors" }
 $libOut = "build\libvoltperch_ui.a"
 if (Test-Path $libOut) { Remove-Item -Force $libOut }
 & llvm-ar rcs $libOut @uiObjs

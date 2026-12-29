@@ -395,7 +395,7 @@ static void ComputeLayoutMetrics() {
 
     if (count <= 1) {
         cols = 1;
-        grid_w = kCardW + 76.0f; /* Fixed 1-device width — update pill must never resize panel */
+        grid_w = kCardW + 76.0f; /* Fixed 1-device width */
         g_panel.logical_w = kPanelPadX * 2.0f + grid_w;
         grid_content_h = (count == 0 && st.demo_hooks.on_action != nullptr) ? 116.0f : kCardH;
         grid_view_h = grid_content_h;
@@ -1013,7 +1013,7 @@ static void RenderPanel(HDC paint_dc = nullptr) {
     }
     count_buf[47] = L'\0';
     float sub_left = kPanelPadX + 79.0f;
-        float sub_right = g_panel.refresh_btn_rc.left - 6.0f;
+    float sub_right = g_panel.refresh_btn_rc.left - 6.0f;
     D2D1_RECT_F sub_rc = MakeRect(sub_left, header_top + 3.0f, sub_right, header_bot);
 
     /* Subtle whisper-quiet header cross-fade ("· 已刷新") when manual refresh completes */
@@ -1042,7 +1042,6 @@ static void RenderPanel(HDC paint_dc = nullptr) {
         }
     }
 
-    /* Optional top-right new-version notification pill ("↑ 新版") */
 
     /* Refresh button */
     {

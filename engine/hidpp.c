@@ -405,7 +405,7 @@ static int hidpp_xfer_once(hidpp_channel_t *ch,
     ch->last_wrote = 1;
 
     ULONGLONG deadline = GetTickCount64() + (ULONGLONG)timeout_ms;
-    while (GetTickCount64() < deadline) {
+    while (!octans_hid_paused() && GetTickCount64() < deadline) {
         octans_hid_dev_t *readers[2] = {
             &ch->long_dev,
             ch->has_short ? &ch->short_dev : NULL
@@ -414,7 +414,8 @@ static int hidpp_xfer_once(hidpp_channel_t *ch,
             if (!readers[i] || !readers[i]->can_read) continue;
             uint8_t resp[64];
             int n = octans_hid_read_input(readers[i], resp, sizeof(resp), 25);
-            if (n < 4 || resp[1] != slot) continue;
+            if (n < 7 || resp[1] != slot || !((resp[0] == 0x10 && n == 7) ||
+                (resp[0] == 0x11 && n == 20))) continue;
 
             uint8_t err = 0;
             if (octans_hidpp_parse_error(resp, (size_t)n, &err) &&
@@ -545,7 +546,7 @@ static int hidpp_read_v10_slot(hidpp_channel_t *ch, uint8_t slot, octans_proto_r
         if (hidpp_write(ch, &ch->short_dev, req, sizeof(req)) < 0) continue;
 
         ULONGLONG deadline = GetTickCount64() + 450ULL;
-        while (GetTickCount64() < deadline) {
+        while (!octans_hid_paused() && GetTickCount64() < deadline) {
             uint8_t resp[32];
             int n = octans_hid_read_input(&ch->short_dev, resp, sizeof(resp), 30);
             if (n >= 7 && resp[0] == 0x10u && resp[1] == slot &&

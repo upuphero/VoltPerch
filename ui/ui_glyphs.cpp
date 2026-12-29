@@ -1503,23 +1503,4 @@ void DrawQuasarDualArcs(
     }
 }
 
-void DrawOrbitalSpinner(
-    ID2D1Factory *factory,
-    ID2D1RenderTarget *rt,
-    float cx, float cy,
-    float radius,
-    float angle_deg,
-    const D2D1_COLOR_F &track_col,
-    const D2D1_COLOR_F &arc_col,
-    float stroke_w,
-    ID2D1SolidColorBrush *brush,
-    ID2D1StrokeStyle *stroke_style
-) {
-    if (!rt || !brush) return;
-    brush->SetColor(track_col);
-    rt->DrawEllipse(MakeEllipse(cx, cy, radius, radius), brush, stroke_w);
-    brush->SetColor(arc_col);
-    DrawArcForSpinner(factory, rt, cx, cy, radius, angle_deg, 108.0f, brush, stroke_w, stroke_style);
-}
-
 } /* namespace octans_ui */
