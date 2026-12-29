@@ -3,6 +3,10 @@ $profileRoot = Join-Path $env:TEMP ("VoltPerch-" + [guid]::NewGuid())
 New-Item -ItemType Directory -Path $profileRoot | Out-Null
 $env:APPDATA = $profileRoot
 $env:LOCALAPPDATA = $profileRoot
+$ui = Start-Process .\build\test_ui.exe -NoNewWindow -PassThru
+if (!$ui.WaitForExit(20000) -or $ui.ExitCode -ne 0) { throw "UI exercise failed ($($ui.ExitCode))" }
+$cli = & .\build\voltperch-cli.exe --json | ConvertFrom-Json
+if ($LASTEXITCODE -or $null -eq $cli.count -or $cli.count -ne @($cli.devices).Count) { throw 'CLI snapshot failed' }
 $p = Start-Process .\build\VoltPerch.exe -ArgumentList '--silent --smoke 24000' -WindowStyle Hidden -PassThru
 Start-Sleep -Seconds 5
 $p.Refresh()

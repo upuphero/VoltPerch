@@ -110,6 +110,9 @@ if ($LASTEXITCODE -ne 0) { throw "Settings layout test compile failed" }
 & .\build\test_settings_layout.exe
 if ($LASTEXITCODE -ne 0) { throw "Settings layout test failed" }
 
+& clang++ @uiFlags -nostdlib++ "-Wl,--gc-sections" tests\test_ui.cpp $libOut -lhid @uiLibs -o build\test_ui.exe
+if ($LASTEXITCODE) { throw "UI smoke compilation failed" }
+
 Write-Host "[5/7] Building build\VoltPerch.exe (Combined Tray App)..."
 $resObj = "build\obj_app\voltperch_res.o"
 & windres -I app -I assets app\voltperch.rc -O coff -o $resObj

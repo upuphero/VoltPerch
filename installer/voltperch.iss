@@ -39,4 +39,4 @@ Name: "{autodesktop}\VoltPerch"; Filename: "{app}\VoltPerch.exe"; Tasks: desktop
 Filename: "{app}\VoltPerch.exe"; Description: "{cm:LaunchProgram,VoltPerch}"; Flags: nowait postinstall skipifsilent unchecked
 
 [UninstallRun]
-Filename: "{app}\VoltPerch.exe"; Parameters: "--startup-disable"; Flags: runhidden waituntilterminated
+Filename: "{app}\VoltPerch.exe"; Parameters: "--startup-disable"; Flags: runhidden waituntilterminated; RunOnceId: "DisableVoltPerchStartup"
