@@ -30,6 +30,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Compile and verify universal app
+        id: compile
         run: bash macos/build.sh compile
       - name: Native tests and UI previews
         timeout-minutes: 4
@@ -40,6 +41,7 @@ jobs:
           path: build/mac/*.png
           if-no-files-found: error
       - name: Launch signed menu bar app
+        if: ${{ !cancelled() && steps.compile.outcome == 'success' }}
         timeout-minutes: 2
         run: bash macos/build.sh smoke
       - name: Build DMG and ZIP with matching source

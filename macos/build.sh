@@ -38,6 +38,26 @@ compile() {
         "${sources[@]}" "${objects[@]}" -o "$root/$arch/VoltPerch"
 }
 
+# Capture only the main-thread stack of the synthetic test process if a
+# hosted runner cannot finish an AppKit operation. Do not sample device I/O.
+watch_ui() {
+    "$@" &
+    local pid=$!
+    (
+        sleep 12
+        if kill -0 "$pid" 2>/dev/null; then
+            sample "$pid" 1 -file "$root/ui-sample.txt" || true
+            awk '/Call graph:/ {n = 36} n > 0 {print; n--}' "$root/ui-sample.txt"
+        fi
+    ) &
+    local observer=$!
+    local code=0
+    wait "$pid" || code=$?
+    kill "$observer" 2>/dev/null || true
+    wait "$observer" 2>/dev/null || true
+    return "$code"
+}
+
 test_native() {
     local arch
     arch="$(uname -m)"
@@ -45,7 +65,7 @@ test_native() {
     xcrun swiftc "${common[@]}" -target "$target" -D TESTING \
         "${sources[@]}" macos/Tests.swift "$root/$arch/"*.o -o "$root/tests"
     echo "Running native parser, model and view tests"
-    "$root/tests"
+    watch_ui "$root/tests"
 }
 
 bin="$app/Contents/MacOS/VoltPerch"
@@ -64,7 +84,7 @@ smoke() {
     echo "Checking the passive HID reader"
     "$bin" --cached-hid | plutil -lint -- -
     echo "Opening the signed menu bar bundle"
-    "$bin" --smoke
+    watch_ui "$bin" --smoke
 }
 
 package() {

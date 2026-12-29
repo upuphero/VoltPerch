@@ -11,21 +11,15 @@ private func check(_ value: @autoclosure () -> Bool, line: Int = #line) {
 private func snapshot(_ panel: Panel, _ file: String, dark: Bool) throws {
     print("Rendering " + file)
     fflush(stdout)
-    let view = NSHostingView(rootView: panel.environment(\.colorScheme, dark ? .dark : .light))
-    view.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
-    let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 372, height: 486),
-                          styleMask: .borderless, backing: .buffered, defer: false)
-    window.contentView = view
-    window.orderFrontRegardless()
-    RunLoop.main.run(until: Date().addingTimeInterval(0.35))
-    view.layoutSubtreeIfNeeded()
-    check(view.bounds.width >= 370 && view.bounds.height >= 480)
-    let image = view.bitmapImageRepForCachingDisplay(in: view.bounds)!
-    view.cacheDisplay(in: view.bounds, to: image)
-    let png = image.representation(using: .png, properties: [:])!
+    let content = panel.environment(\.colorScheme, dark ? .dark : .light)
+    let renderer = ImageRenderer(content: content)
+    renderer.scale = 2
+    guard let cg = renderer.cgImage else { fatalError("No preview image") }
+    check(cg.width == 744 && cg.height == 972)
+    let bitmap = NSBitmapImageRep(cgImage: cg)
+    let png = bitmap.representation(using: .png, properties: [:])!
     check(png.count > 2500)
     try png.write(to: URL(fileURLWithPath: "build/mac/\(file).png"))
-    window.orderOut(nil)
 }
 
 @MainActor

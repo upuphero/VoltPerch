@@ -17,8 +17,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         monitor.statusChanged = { [weak self] in self?.update() }
         update()
         if smoke {
+            print("Status item created")
+            fflush(stdout)
             // The signed bundle exercises its real status item and popover without TCC prompts.
-            DispatchQueue.main.async { self.toggle() }
+            DispatchQueue.main.async {
+                self.toggle()
+                print("Popover requested")
+                fflush(stdout)
+            }
             DispatchQueue.main.asyncAfter(deadline: .now() + 1) {
                 guard self.item.button != nil, self.popover.isShown else { exit(1) }
                 self.popover.performClose(nil)
@@ -76,6 +82,7 @@ struct VoltPerch {
         let app = NSApplication.shared
         app.setActivationPolicy(.accessory)
         #if TESTING
+        app.applicationIconImage = NSImage(contentsOfFile: "build/mac/VoltPerch.app/Contents/Resources/VoltPerch.icns")
         try runTests()
         #else
         let delegate = AppDelegate()
