@@ -458,8 +458,8 @@ int octans_bt_is_live_connected(int winrt_conn,
         return pnp_conn ? 1 : 0;
     }
 
-    /* Fallback when OS provides no connection indicator at all. */
-    return 1;
+    /* A cached percentage alone is not connection evidence. */
+    return 0;
 }
 
 int octans_bt_query_addr_connected(uint64_t addr, int pnp_conn) {

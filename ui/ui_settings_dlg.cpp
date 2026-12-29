@@ -240,11 +240,11 @@ static void LayoutSettings(SettingsState &s, float max_logical_h = 0.0f) {
     const float poll_y = s.rc_details.bottom + 6 * s.expanded;
     s.rc_poll_interval = MakeRect(card_l + 4, poll_y + 4, card_r - 4, poll_y + dropdown - 4);
     s.rc_display_card = MakeRect(card_l, mode_y, card_r, poll_y + dropdown);
-        if (s.query_mode >= 0) {
-            const float query_y = s.rc_display_card.bottom;
-            s.rc_query_mode = MakeRect(card_l + 4, query_y + 4, card_r - 4, query_y + dropdown - 4);
-            s.rc_display_card.bottom += dropdown;
-        }
+    if (s.query_mode >= 0) {
+        const float query_y = s.rc_display_card.bottom;
+        s.rc_query_mode = MakeRect(card_l + 4, query_y + 4, card_r - 4, query_y + dropdown - 4);
+        s.rc_display_card.bottom += dropdown;
+    }
     if (s.id[0]) {
         s.logical_h = s.rc_display_card.bottom + (compact ? 10 : 16);
         return;
@@ -2119,7 +2119,8 @@ static LRESULT CALLBACK SettingsWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM l
             if (s) s->keyboard_focus = true;
             if (s && s->focused_hit == SET_HIT_AUTOSTART && (wp == VK_RETURN || wp == VK_SPACE)) {
                 ActionToggleAutostart();
-                s->auto_target = GetState().ops.get_autostart(GetState().backend_ctx) ? 1.f : 0.f;
+                s->auto_target = GetState().ops.get_autostart &&
+                    GetState().ops.get_autostart(GetState().backend_ctx) ? 1.f : 0.f;
                 StartSettingsAnim(*s);
                 return 0;
             }

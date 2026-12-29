@@ -27,6 +27,7 @@ struct BatteryCapsule {
     CapsuleInk ink = {};
     HICON source = nullptr;
     HICON icon = nullptr;
+    bool estimated = false;
     int percent = -1;
     bool is_logo = false;
     bool automatic = false;
@@ -1391,7 +1392,7 @@ static bool DrawWidget(TaskbarWidget &widget, const RECT &bounds, int icon_px,
             }
             if (!item.is_logo && item.prefs.capsule_numbers) {
                 wchar_t value[12] = L"--";
-                if (item.percent >= 0) _snwprintf(value, ARRAYSIZE(value) - 1, L"%d%%", item.percent);
+                if (item.percent >= 0) _snwprintf(value, ARRAYSIZE(value) - 1, item.estimated ? L"~%d%%" : L"%d%%", item.percent);
                 brush->SetColor(palette.text_primary);
                 const int gap = GapFor(widget, item);
                 const int offset = GapOffset(vertical, gap);
@@ -2386,7 +2387,8 @@ static bool SyncWidget(TaskbarWidget &widget, const wchar_t *display,
             percent = device.power_state == OCTANS_PWR_OFFLINE ? -1 : device.battery_percent;
             dev_id = device.id;
         }
-        if (item.is_logo != is_logo || item.percent != percent || item.automatic != items[i].automatic) {
+        const bool estimated = !is_logo && items[i].device->is_estimated;
+        if (item.estimated != estimated || item.is_logo != is_logo || item.percent != percent || item.automatic != items[i].automatic) {
             changed = true;
             item.rendered_px = 0;
         }
@@ -2431,6 +2433,7 @@ static bool SyncWidget(TaskbarWidget &widget, const wchar_t *display,
         if (old.capsule_gap != p.capsule_gap && p.capsule_numbers && !is_logo) changed = true;
         item.prefs = p;
         item.is_logo = is_logo;
+        item.estimated = estimated;
         item.percent = percent;
         strncpy(item.device_id, dev_id, sizeof(item.device_id) - 1);
         item.device_id[sizeof(item.device_id) - 1] = '\0';
