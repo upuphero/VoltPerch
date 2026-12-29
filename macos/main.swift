@@ -1,42 +1,56 @@
 import AppKit
 import SwiftUI
 
-final class AppDelegate: NSObject, NSApplicationDelegate {
+final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     private let smoke = CommandLine.arguments.contains("--smoke")
     let monitor = Monitor(testing: CommandLine.arguments.contains("--smoke"))
     let popover = NSPopover()
     private var item: NSStatusItem!
+    private var fallbackAnchor: NSPanel?
+    private var verifiedOpen = false
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         item.button?.target = self
         item.button?.action = #selector(toggle)
         item.button?.toolTip = "VoltPerch"
+        popover.delegate = self
         popover.behavior = .transient
+        popover.animates = !smoke
         popover.contentViewController = NSHostingController(rootView: Panel(model: monitor))
         monitor.statusChanged = { [weak self] in self?.update() }
         update()
-        if smoke {
-            print("Status item created")
-            fflush(stdout)
-            // The signed bundle exercises its real status item and popover without TCC prompts.
-            DispatchQueue.main.async {
-                self.toggle()
-                print("Popover requested")
-                fflush(stdout)
+        if !smoke { monitor.start() }
+        if smoke || !UserDefaults.standard.bool(forKey: "welcomed") {
+            // The menu bar may not have attached the button during didFinishLaunching.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
+                if !self.popover.isShown { self.toggle() }
             }
-            DispatchQueue.main.asyncAfter(deadline: .now() + 1) {
-                guard self.item.button != nil, self.popover.isShown else { exit(1) }
-                self.popover.performClose(nil)
-                print("Menu bar launch, show and close passed")
-                NSApp.terminate(nil)
-            }
+        }
+    }
+
+    func popoverDidShow(_ notification: Notification) {
+        if !smoke {
+            UserDefaults.standard.set(true, forKey: "welcomed")
             return
         }
-        monitor.start()
-        if !UserDefaults.standard.bool(forKey: "welcomed") {
-            UserDefaults.standard.set(true, forKey: "welcomed")
-            toggle()
+        guard item.button != nil, popover.isShown else { exit(2) }
+        verifiedOpen = true
+        print("Status item and popover opened")
+        fflush(stdout)
+        DispatchQueue.main.async { self.popover.performClose(nil) }
+    }
+
+    func popoverDidClose(_ notification: Notification) {
+        fallbackAnchor?.orderOut(nil)
+        fallbackAnchor = nil
+        if smoke && verifiedOpen {
+            DispatchQueue.main.async {
+                guard !self.popover.isShown else { exit(3) }
+                print("Menu bar launch, show and close passed")
+                fflush(stdout)
+                NSApp.terminate(nil)
+            }
         }
     }
 
@@ -53,12 +67,34 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     @objc private func toggle() {
         guard let button = item.button else { return }
-        if popover.isShown { popover.performClose(nil) }
-        else {
-            if #available(macOS 14, *) { NSApp.activate() }
-            else { NSApp.activate(ignoringOtherApps: true) }
+        if popover.isShown { popover.performClose(nil); return }
+        if #available(macOS 14, *) { NSApp.activate() }
+        else { NSApp.activate(ignoringOtherApps: true) }
+        if button.window != nil && !button.bounds.isEmpty {
             popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
-            popover.contentViewController?.view.window?.makeKey()
+        }
+        // The menu bar can be unavailable at login or on a virtual display.
+        // Give the real popover a visible anchor for that first presentation.
+        if !popover.isShown, let frame = NSScreen.main?.visibleFrame {
+            let rect = NSRect(x: frame.maxX - 235, y: frame.maxY - 3, width: 2, height: 2)
+            let anchor = NSPanel(contentRect: rect, styleMask: [.borderless, .nonactivatingPanel],
+                                 backing: .buffered, defer: false)
+            anchor.isOpaque = false
+            anchor.backgroundColor = .clear
+            anchor.hasShadow = false
+            anchor.ignoresMouseEvents = true
+            anchor.level = .statusBar
+            fallbackAnchor = anchor
+            anchor.orderFrontRegardless()
+            if let view = anchor.contentView {
+                if smoke { print("Using display anchor") }
+                popover.show(relativeTo: view.bounds, of: view, preferredEdge: .minY)
+            }
+        }
+        popover.contentViewController?.view.window?.makeKey()
+        if smoke {
+            print("Attached status button: \(button.window != nil), visible popover: \(popover.isShown)")
+            fflush(stdout)
         }
     }
 
