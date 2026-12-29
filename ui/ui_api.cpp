@@ -8,7 +8,6 @@
 #include "ui_menu.h"
 #include "ui_rename_dlg.h"
 #include "ui_about_dlg.h"
-#include "octans_capture.h"
 #include "octans_version.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -75,13 +74,13 @@ static void GetUiIniPath(wchar_t out_dir[MAX_PATH], wchar_t out_ini[MAX_PATH]) {
     wchar_t appdata[MAX_PATH] = {};
     DWORD n = GetEnvironmentVariableW(L"APPDATA", appdata, MAX_PATH);
     if (n > 0 && n < MAX_PATH - 32) {
-        _snwprintf(out_dir, MAX_PATH - 1, L"%ls\\Octans", appdata);
+        _snwprintf(out_dir, MAX_PATH - 1, L"%ls\\VoltPerch", appdata);
         out_dir[MAX_PATH - 1] = L'\0';
-        _snwprintf(out_ini, MAX_PATH - 1, L"%ls\\Octans\\config.ini", appdata);
+        _snwprintf(out_ini, MAX_PATH - 1, L"%ls\\VoltPerch\\config.ini", appdata);
         out_ini[MAX_PATH - 1] = L'\0';
     } else {
         out_dir[0] = L'\0';
-        wcscpy(out_ini, L"octans.ini");
+        wcscpy(out_ini, L"voltperch.ini");
     }
 }
 
@@ -2142,7 +2141,7 @@ extern "C" int octans_ui_init_with_background_refresh(const octans_backend_ops_t
 
     g_msg_taskbar_created = RegisterWindowMessageW(L"TaskbarCreated");
 
-    static const wchar_t *kHostClass = L"OctansUiHostWnd";
+    static const wchar_t *kHostClass = L"VoltPerchUiHostWnd";
     HINSTANCE hinst = GetModuleHandleW(nullptr);
     WNDCLASSEXW wc = {};
     wc.cbSize = sizeof(wc);
@@ -2155,7 +2154,7 @@ extern "C" int octans_ui_init_with_background_refresh(const octans_backend_ops_t
     st.host_hwnd = CreateWindowExW(
         0,
         kHostClass,
-        L"OctansHost",
+        L"VoltPerchHost",
         WS_OVERLAPPED,
         0, 0, 0, 0,
         nullptr,

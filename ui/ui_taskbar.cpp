@@ -907,7 +907,7 @@ static void HideCapsuleTooltip(TaskbarWidget &widget) {
 
 static bool EnsureTooltipWindow(TaskbarWidget &widget) {
     if (widget.tip_window) return true;
-    static const wchar_t *kTipClass = L"OctansTaskbarTip";
+    static const wchar_t *kTipClass = L"VoltPerchTaskbarTip";
     static bool registered = false;
     HINSTANCE instance = GetModuleHandleW(nullptr);
     if (!registered) {
@@ -934,7 +934,7 @@ static void ShowCapsuleTooltip(TaskbarWidget &widget, int idx) {
         return;
     }
     const wchar_t *tip_txt = widget.items[idx].tooltip;
-    if (!tip_txt[0]) tip_txt = L"Octans";
+    if (!tip_txt[0]) tip_txt = L"VoltPerch";
     if (!EnsureRenderResources(widget, true) || !widget.tip_fmt || !EnsureTooltipWindow(widget)) return;
 
     UINT dpi = widget.dpi >= 72 ? widget.dpi : 96;
@@ -2341,7 +2341,7 @@ static bool SyncWidget(TaskbarWidget &widget, const wchar_t *display,
     widget.display[CCHDEVICENAME - 1] = L'\0';
     if (!widget.window) {
         HINSTANCE instance = GetModuleHandleW(nullptr);
-        static const wchar_t *kClass = L"OctansTaskbarBattery";
+        static const wchar_t *kClass = L"VoltPerchTaskbarBattery";
         static bool registered = false;
         if (!registered) {
             WNDCLASSW window_class = {};
@@ -2435,7 +2435,7 @@ static bool SyncWidget(TaskbarWidget &widget, const wchar_t *display,
         strncpy(item.device_id, dev_id, sizeof(item.device_id) - 1);
         item.device_id[sizeof(item.device_id) - 1] = '\0';
 
-        const wchar_t *new_tip = (items[i].tooltip && items[i].tooltip[0]) ? items[i].tooltip : L"Octans";
+        const wchar_t *new_tip = (items[i].tooltip && items[i].tooltip[0]) ? items[i].tooltip : L"VoltPerch";
         if (wcscmp(item.tooltip, new_tip) != 0) {
             wcsncpy(item.tooltip, new_tip, ARRAYSIZE(item.tooltip) - 1);
             item.tooltip[ARRAYSIZE(item.tooltip) - 1] = L'\0';

@@ -114,13 +114,13 @@ static void get_config_ini_path(wchar_t dir_out[MAX_PATH], wchar_t ini_out[MAX_P
     wchar_t appdata[MAX_PATH];
     DWORD n = GetEnvironmentVariableW(L"APPDATA", appdata, MAX_PATH);
     if (n > 0 && n < MAX_PATH - 32) {
-        _snwprintf(dir_out, MAX_PATH - 1, L"%ls\\Octans", appdata);
+        _snwprintf(dir_out, MAX_PATH - 1, L"%ls\\VoltPerch", appdata);
         dir_out[MAX_PATH - 1] = L'\0';
-        _snwprintf(ini_out, MAX_PATH - 1, L"%ls\\Octans\\config.ini", appdata);
+        _snwprintf(ini_out, MAX_PATH - 1, L"%ls\\VoltPerch\\config.ini", appdata);
         ini_out[MAX_PATH - 1] = L'\0';
     } else {
         dir_out[0] = L'\0';
-        wcscpy(ini_out, L"octans.ini");
+        wcscpy(ini_out, L"voltperch.ini");
     }
 }
 
@@ -476,13 +476,13 @@ int WINAPI wWinMain(HINSTANCE hinst, HINSTANCE prev, PWSTR cmdline, int show) {
     g_app.silent_mode = has_arg_flag(cmdline, L"--silent") ||
                         has_arg_flag(cmdline, L"--autostart");
     g_app.smoke_ms = parse_smoke_ms(cmdline);
-    g_app.msg_show_panel = RegisterWindowMessageW(L"OctansShowPanelMsg");
+    g_app.msg_show_panel = RegisterWindowMessageW(L"VoltPerchShowPanelMsg");
 
     /* Single-instance check (skip in automated --smoke runs if desired, or keep strict) */
-    HANDLE mutex = CreateMutexW(NULL, TRUE, L"Local\\OctansBatteryTraySingleInstance");
+    HANDLE mutex = CreateMutexW(NULL, TRUE, L"Local\\VoltPerchBatteryTraySingleInstance");
     if (mutex && GetLastError() == ERROR_ALREADY_EXISTS) {
         if (!g_app.silent_mode && g_app.smoke_ms == 0) {
-            HWND existing = FindWindowW(L"OctansAppCtrlWnd", NULL);
+            HWND existing = FindWindowW(L"VoltPerchAppCtrlWnd", NULL);
             if (existing && g_app.msg_show_panel != 0) {
                 PostMessageW(existing, g_app.msg_show_panel, 0, 0);
             }
@@ -495,8 +495,6 @@ int WINAPI wWinMain(HINSTANCE hinst, HINSTANCE prev, PWSTR cmdline, int show) {
     memset(&cfg, 0, sizeof(cfg));
     cfg.poll_interval_ms = get_configured_poll_interval_ms();
     octans_poll_schedule_init(&g_app.poll_sched, GetTickCount64(), cfg.poll_interval_ms);
-    cfg.passive_listen_ms = 250u;
-    cfg.debug_log = 0;
     cfg.ui_notify = octans_ui_on_devices_changed;
 
     g_app.eng = octans_engine_create(&cfg);
@@ -522,7 +520,7 @@ int WINAPI wWinMain(HINSTANCE hinst, HINSTANCE prev, PWSTR cmdline, int show) {
         return 2;
     }
 
-    static const wchar_t *kCtrlClass = L"OctansAppCtrlWnd";
+    static const wchar_t *kCtrlClass = L"VoltPerchAppCtrlWnd";
     WNDCLASSEXW wc;
     memset(&wc, 0, sizeof(wc));
     wc.cbSize = sizeof(wc);
@@ -534,7 +532,7 @@ int WINAPI wWinMain(HINSTANCE hinst, HINSTANCE prev, PWSTR cmdline, int show) {
     g_app.ctrl_hwnd = CreateWindowExW(
         0,
         kCtrlClass,
-        L"OctansCtrl",
+        L"VoltPerchCtrl",
         WS_OVERLAPPED,
         0, 0, 0, 0,
         NULL, NULL, hinst, NULL

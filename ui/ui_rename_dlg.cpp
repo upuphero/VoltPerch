@@ -365,7 +365,7 @@ bool ShowRenameAliasDialog(
 ) {
     if (!out_alias || out_cap == 0) return false;
 
-    static const wchar_t *kClassName = L"OctansRenameSheetWnd";
+    static const wchar_t *kClassName = L"VoltPerchRenameSheetWnd";
     static bool registered = false;
     HINSTANCE hinst = GetModuleHandleW(nullptr);
     if (!registered) {

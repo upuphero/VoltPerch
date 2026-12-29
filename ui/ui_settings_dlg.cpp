@@ -689,7 +689,7 @@ static int ShowSettingsDropdown(
     if (!s.hwnd || !items || count <= 0) return -1;
     if (count > kMaxDropdownItems) count = kMaxDropdownItems;
 
-    static const wchar_t *kDropdownClass = L"OctansSettingsDropdownWnd";
+    static const wchar_t *kDropdownClass = L"VoltPerchSettingsDropdownWnd";
     static bool registered = false;
     HINSTANCE hinst = GetModuleHandleW(nullptr);
     if (!registered) {
@@ -752,7 +752,7 @@ static int ShowSettingsDropdown(
     HWND hwnd = CreateWindowExW(
         WS_EX_TOPMOST | WS_EX_TOOLWINDOW,
         kDropdownClass,
-        L"OctansDropdown",
+        L"VoltPerchDropdown",
         WS_POPUP,
         x, py, px_w, px_h,
         s.hwnd,
@@ -2306,7 +2306,7 @@ static LRESULT CALLBACK SettingsWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM l
 }
 
 bool ShowSettingsDialog(HWND owner, const char *device_id) {
-    static const wchar_t *kClassName = L"OctansSettingsWnd";
+    static const wchar_t *kClassName = L"VoltPerchSettingsWnd";
     static bool registered = false;
     HINSTANCE hinst = GetModuleHandleW(nullptr);
     if (!registered) {

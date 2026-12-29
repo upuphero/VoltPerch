@@ -1,6 +1,6 @@
 #include "../include/octans_version.h"
 
-101 ICON "../assets/octans.ico"
+101 ICON "../assets/voltperch.ico"
 
 1 VERSIONINFO
 FILEVERSION OCTANS_VERSION_COMMA
@@ -15,12 +15,12 @@ BEGIN
     BEGIN
         BLOCK "040904B0"
         BEGIN
-            VALUE "ProductName", "Octans"
-            VALUE "FileDescription", "Octans Wireless Peripheral Battery Monitor"
+            VALUE "ProductName", "VoltPerch"
+            VALUE "FileDescription", "VoltPerch Wireless Peripheral Battery Monitor"
             VALUE "FileVersion", OCTANS_VERSION_STR
             VALUE "ProductVersion", OCTANS_VERSION_STR
-            VALUE "InternalName", "Octans"
-            VALUE "OriginalFilename", "Octans.exe"
+            VALUE "InternalName", "VoltPerch"
+            VALUE "OriginalFilename", "VoltPerch.exe"
         END
     END
     BLOCK "VarFileInfo"

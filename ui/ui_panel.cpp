@@ -992,7 +992,7 @@ static void RenderPanel(HDC paint_dc = nullptr) {
     float header_bot = header_top + kHeaderH;
 
     D2D1_RECT_F wm_rc = MakeRect(kPanelPadX, header_top + 2.5f, kPanelPadX + 76.0f, header_top + 23.5f);
-    DrawOctansWordmark(
+    DrawVoltPerchWordmark(
         g_panel.d2d_factory.Get(),
         ctx,
         wm_rc,
@@ -1103,7 +1103,7 @@ static void RenderPanel(HDC paint_dc = nullptr) {
         const float label_a = to_empty ? ScanRamp((back - .22f) / .56f) : idle;
         const float button_a = to_empty ? ScanRamp((back - .36f) / .64f) : idle;
         if (!empty_entry && logo_a > .001f) {
-            DrawOctansLogo(g_panel.d2d_factory.Get(), ctx, center.x, center.y, 18.5f, blend_dark,
+            DrawVoltPerchLogo(g_panel.d2d_factory.Get(), ctx, center.x, center.y, 18.5f, blend_dark,
                            false, g_panel.brand_anim_t, content_alpha * logo_a);
         }
         if (label_a > .001f) {
@@ -1407,7 +1407,7 @@ static void RenderPanel(HDC paint_dc = nullptr) {
             if (d.power_state == OCTANS_PWR_OFFLINE || d.battery_percent < 0) {
                 wcscpy(pct_buf, L"--");
             } else {
-                _snwprintf(pct_buf, 15, L"%d%%", static_cast<int>(roundf(g_panel.anims[i].display_pct)));
+                _snwprintf(pct_buf, 15, d.is_estimated ? L"~%d%%" : L"%d%%", static_cast<int>(roundf(g_panel.anims[i].display_pct)));
             }
             D2D1_RECT_F pct_rc = MakeRect(cr.left + 8.0f, cr.top + 76.0f, cr.right - 8.0f, cr.top + 101.0f);
             set_card_col(muted ? card_palette.text_muted : card_palette.text_primary);
@@ -1502,7 +1502,7 @@ static void RenderPanel(HDC paint_dc = nullptr) {
                           r * scale_in, blend_dark, g_panel.scan_elapsed_sec,
                           content_alpha * field * scan_a, g_panel.scan_anim_variant);
             const float breath = .024f * sinf(g_panel.scan_elapsed_sec * 2.3f) * field;
-            DrawOctansLogo(g_panel.d2d_factory.Get(), ctx, vcx, vcy, r * (1.f + breath),
+            DrawVoltPerchLogo(g_panel.d2d_factory.Get(), ctx, vcx, vcy, r * (1.f + breath),
                            blend_dark, false, empty_entry ? g_panel.brand_anim_t : 1.f,
                            content_alpha * (empty_entry ? 1.f : field) * scan_a);
 
@@ -2205,7 +2205,7 @@ static void RandomizeScanAnimVariant() {
 }
 
 bool PanelInit() {
-    static const wchar_t *kPanelClass = L"OctansFlyoutWnd";
+    static const wchar_t *kPanelClass = L"VoltPerchFlyoutWnd";
     HINSTANCE hinst = GetModuleHandleW(nullptr);
 
     WNDCLASSEXW wc = {};
@@ -2222,7 +2222,7 @@ bool PanelInit() {
     g_panel.hwnd = CreateWindowExW(
         WS_EX_TOOLWINDOW | WS_EX_TOPMOST,
         kPanelClass,
-        L"Octans",
+        L"VoltPerch",
         WS_POPUP,
         0, 0, 342, 338,
         nullptr,
