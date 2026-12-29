@@ -267,3 +267,25 @@ int octans_hidpp_parse_v10_reg0f(const uint8_t *params, size_t len, octans_proto
     out->valid = 1;
     return 1;
 }
+
+const wchar_t *octans_hidpp_model_name(uint16_t model_pid, uint16_t ext_model_pid) {
+    /* Every entry below is backed by the official G HUB device database
+     * (core/data/devices/devices_0001.json), which lists the wired pid and the
+     * wireless model id for the same modelId. Never guess ids here: an unknown
+     * device must fall back to the firmware-reported name. */
+    static const struct {
+        uint16_t pid;
+        uint16_t ext_pid;
+        const wchar_t *name;
+    } models[] = {
+        {0x4093, 0xC094, L"PRO X SUPERLIGHT"},
+    };
+    for (size_t i = 0; i < sizeof(models) / sizeof(models[0]); ++i) {
+        uint16_t pid = models[i].pid;
+        uint16_t ext = models[i].ext_pid;
+        if ((model_pid && model_pid == pid) || (ext_model_pid && ext_model_pid == ext)) {
+            return models[i].name;
+        }
+    }
+    return NULL;
+}
