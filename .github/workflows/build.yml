@@ -15,7 +15,7 @@ jobs:
     runs-on: windows-2025
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
       - name: Configure LLVM-MinGW UCRT
@@ -49,7 +49,7 @@ jobs:
           if ($LASTEXITCODE) { throw 'Source archive failed' }
           $hash = (Get-FileHash dist/VoltPerch-source.zip).Hash.ToLowerInvariant()
           "$hash  VoltPerch-source.zip" | Add-Content -Encoding ascii dist/SHA256SUMS.txt
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7.0.2
         with:
           name: VoltPerch-x64
           path: |

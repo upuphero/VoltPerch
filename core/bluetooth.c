@@ -473,7 +473,7 @@ int octans_bt_query_addr_connected(uint64_t addr, int pnp_conn) {
 
 static int name_is_earbuds(const wchar_t *name) {
     static const wchar_t *const kBuds[] = {
-        L"airpods", L"earbud", L"buds", L"tws", L"freebuds", L"enco", L"wf-1000", L"pods"
+        L"airpods", L"earbud", L"buds", L"tws", L"pods"
     };
     for (size_t i = 0; i < sizeof(kBuds) / sizeof(kBuds[0]); ++i) {
         if (contains_nocase(name, kBuds[i])) return 1;
@@ -509,37 +509,27 @@ octans_device_kind_t octans_bt_infer_kind(const wchar_t *name,
         if (name_is_earbuds(name)) return OCTANS_DEV_EARBUDS;
         static const struct { const wchar_t *kw; uint8_t kind; } kKw[] = {
             {L"xbox", OCTANS_DEV_GAMEPAD}, {L"controller", OCTANS_DEV_GAMEPAD},
-            {L"gamepad", OCTANS_DEV_GAMEPAD}, {L"dualsense", OCTANS_DEV_GAMEPAD},
-            {L"dualshock", OCTANS_DEV_GAMEPAD}, {L"joy-con", OCTANS_DEV_GAMEPAD},
-            {L"joycon", OCTANS_DEV_GAMEPAD}, {L"joystick", OCTANS_DEV_GAMEPAD},
-            {L"8bitdo", OCTANS_DEV_GAMEPAD}, {L"gamesir", OCTANS_DEV_GAMEPAD},
-            {L"flydigi", OCTANS_DEV_GAMEPAD}, {L"beitong", OCTANS_DEV_GAMEPAD},
+            {L"gamepad", OCTANS_DEV_GAMEPAD},
+            {L"joystick", OCTANS_DEV_GAMEPAD},
             {L"手柄", OCTANS_DEV_GAMEPAD},
             {L"mouse", OCTANS_DEV_MOUSE}, {L"mice", OCTANS_DEV_MOUSE},
             {L"mx master", OCTANS_DEV_MOUSE}, {L"mx anywhere", OCTANS_DEV_MOUSE},
             {L"mx vertical", OCTANS_DEV_MOUSE}, {L"deathadder", OCTANS_DEV_MOUSE},
             {L"viper", OCTANS_DEV_MOUSE}, {L"basilisk", OCTANS_DEV_MOUSE},
             {L"orochi", OCTANS_DEV_MOUSE}, {L"superlight", OCTANS_DEV_MOUSE},
-            {L"l8 max", OCTANS_DEV_MOUSE}, {L"m720", OCTANS_DEV_MOUSE},
+            {L"m720", OCTANS_DEV_MOUSE},
             {L"triathlon", OCTANS_DEV_MOUSE},
-            {L"rsr5s", OCTANS_DEV_MOUSE}, /* JamesDonkey RSR5S advertises only "RSR5S" */
             {L"鼠标", OCTANS_DEV_MOUSE},
-            {L"keyboard", OCTANS_DEV_KEYBOARD}, {L"keychron", OCTANS_DEV_KEYBOARD},
+            {L"keyboard", OCTANS_DEV_KEYBOARD},
             {L"mx keys", OCTANS_DEV_KEYBOARD}, {L"k380", OCTANS_DEV_KEYBOARD},
-            {L"k780", OCTANS_DEV_KEYBOARD}, {L"nuphy", OCTANS_DEV_KEYBOARD},
-            {L"kzzi", OCTANS_DEV_KEYBOARD}, {L"jamesdonkey", OCTANS_DEV_KEYBOARD},
-            {L"hhkb", OCTANS_DEV_KEYBOARD}, {L"键盘", OCTANS_DEV_KEYBOARD},
-            {L"speaker", OCTANS_DEV_SPEAKER}, {L"soundlink", OCTANS_DEV_SPEAKER},
+            {L"k780", OCTANS_DEV_KEYBOARD},
+            {L"键盘", OCTANS_DEV_KEYBOARD},
+            {L"speaker", OCTANS_DEV_SPEAKER},
             {L"soundbar", OCTANS_DEV_SPEAKER}, {L"音箱", OCTANS_DEV_SPEAKER},
             {L"音响", OCTANS_DEV_SPEAKER},
             {L"stylus", OCTANS_DEV_STYLUS}, {L"pencil", OCTANS_DEV_STYLUS},
-            {L"surface pen", OCTANS_DEV_STYLUS}, {L"s pen", OCTANS_DEV_STYLUS},
             {L"触控笔", OCTANS_DEV_STYLUS},
             {L"headset", OCTANS_DEV_HEADSET}, {L"headphone", OCTANS_DEV_HEADSET},
-            {L"ikf", OCTANS_DEV_HEADSET}, {L"wh-1000", OCTANS_DEV_HEADSET},
-            {L"qc35", OCTANS_DEV_HEADSET}, {L"qc45", OCTANS_DEV_HEADSET},
-            {L"arctis", OCTANS_DEV_HEADSET}, {L"barracuda", OCTANS_DEV_HEADSET},
-            {L"virtuoso", OCTANS_DEV_HEADSET}, {L"hs80", OCTANS_DEV_HEADSET},
             {L"耳机", OCTANS_DEV_HEADSET},
         };
         for (size_t i = 0; i < sizeof(kKw) / sizeof(kKw[0]); ++i) {
@@ -662,15 +652,7 @@ int octans_bt_evidence_live(const octans_bt_evidence_t *evidence) {
     return octans_bt_is_live_connected(evidence->winrt,evidence->classic,evidence->pnp,evidence->raw);
 }
 
-void octans_bt_verify_candidate(octans_bt_battery_t *item, octans_bt_evidence_t *e) {
-    connection_sources(parse_mac_u64(item->mac),item->is_ble,e->ble_root,e->classic_root,
-                       &item->class_of_device,&e->winrt,&e->classic);
-    item->is_connected = octans_bt_evidence_live(e);
-    item->battery_percent = item->is_connected && e->raw>=0 && e->raw<=100 ? (int8_t)e->raw : -1;
-}
-
-size_t octans_bt_diagnose(octans_bt_battery_t *out, size_t max_count, octans_bt_evidence_t *evidence,
-                          const char *target) {
+size_t octans_bt_enumerate(octans_bt_battery_t *out, size_t max_count) {
     if (!out || max_count == 0) return 0;
 
     bt_pnp_group_t *groups = (bt_pnp_group_t *)calloc(OCTANS_BT_MAX_GROUPS, sizeof(*groups));
@@ -721,19 +703,6 @@ size_t octans_bt_diagnose(octans_bt_battery_t *out, size_t max_count, octans_bt_
 
             bt_pnp_group_t *g = find_or_add_group(groups, &gcount, mac, inst_id);
             if (!g) continue;
-            if (evidence && !g->container) {
-                static const DEVPROPKEY key = {
-                    {0x8C7ED206,0x3F8A,0x4827,{0xB3,0xAB,0xAE,0x9E,0x1F,0xAE,0xFC,0x6C}},2
-                };
-                GUID guid = {0};
-                DEVPROPTYPE type;
-                if (SetupDiGetDevicePropertyW(hdev,&info,&key,&type,(PBYTE)&guid,sizeof(guid),NULL,0) &&
-                    type == DEVPROP_TYPE_GUID && guid.Data1) {
-                    uint32_t hash = 2166136261u;
-                    for (size_t k = 0; k < sizeof(guid); ++k) hash = (hash ^ ((BYTE *)&guid)[k]) * 16777619u;
-                    g->container = hash;
-                }
-            }
 
             int is_ble_root = (_wcsnicmp(inst_id, L"BTHLE\\DEV_", 10) == 0);
             int is_classic_root = (_wcsnicmp(inst_id, L"BTHENUM\\DEV_", 12) == 0);
@@ -817,7 +786,6 @@ size_t octans_bt_diagnose(octans_bt_battery_t *out, size_t max_count, octans_bt_
     size_t count = 0;
     for (size_t i = 0; i < gcount && count < max_count; ++i) {
         bt_pnp_group_t *g = &groups[i];
-        if (target && strcmp(target, g->mac)) continue;
         /* #251. 主属性缺失或无效时，依次尝试同一 MAC 的经典蓝牙根节点
          * 与 HID 服务节点；回退读数必须由系统确认设备仍在线。 */
         int system_fallback = 0;
@@ -837,28 +805,26 @@ size_t octans_bt_diagnose(octans_bt_battery_t *out, size_t max_count, octans_bt_
                 break;
             }
         }
-        /* The Classic root and service must be in the same MAC group. Leave
-         * passive diagnostics on Windows properties, even with a matched device. */
-        if (!evidence && (!g->has_battery || g->battery_val < 0)) continue;
+        if ((!g->has_battery || g->battery_val < 0)) continue;
 
         int pnp_conn = g->has_pnp_conn ? (g->pnp_connected ? 1 : 0) : -1;
         int winrt_conn = -1;
         int classic_conn = -1;
 
-        uint64_t addr = evidence && !target ? 0 : parse_mac_u64(g->mac);
+        uint64_t addr = parse_mac_u64(g->mac);
         connection_sources(addr,g->is_ble,g->is_ble_root,g->is_classic_root,&g->class_of_device,
                            &winrt_conn,&classic_conn);
         octans_bt_evidence_t status = {winrt_conn, classic_conn, pnp_conn,
             g->has_battery ? g->battery_val : -1, g->container,
             g->is_ble_root, g->is_classic_root, system_fallback};
         int live = octans_bt_evidence_live(&status);
-        if (!live && !evidence) continue;
+        if (!live) continue;
 
         const wchar_t *display_name = g->root_name[0]
             ? g->root_name
             : (g->batt_name[0] ? g->batt_name : L"Bluetooth Device");
 
-        if (!evidence && find_out_dup(out, count, g->mac) >= 0) continue;
+        if (find_out_dup(out, count, g->mac) >= 0) continue;
 
         octans_bt_battery_t item;
         memset(&item, 0, sizeof(item));
@@ -876,17 +842,9 @@ size_t octans_bt_diagnose(octans_bt_battery_t *out, size_t max_count, octans_bt_
         item.class_of_device = g->class_of_device;
         item.battery_percent = (int8_t)(g->battery_val <= 100 ? g->battery_val : 100);
 
-        if (evidence) {
-            evidence[count] = status;
-            if (!live) item.battery_percent = -1;
-        }
         out[count++] = item;
     }
 
     free(groups);
     return count;
-}
-
-size_t octans_bt_enumerate(octans_bt_battery_t *out, size_t max_count) {
-    return octans_bt_diagnose(out, max_count, NULL, NULL);
 }

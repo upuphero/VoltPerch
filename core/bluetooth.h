@@ -16,7 +16,7 @@ typedef struct octans_bt_battery {
     wchar_t name[64];
     wchar_t instance_id[256]; /**< Full PnP instance id; BTHENUM service nodes exceed 128 chars. */
     char mac[16];             /**< Normalized 12-hex lowercase BT/BLE address if parsed */
-    int8_t battery_percent;   /**< 0..100, or -1 if absent/zero */
+    int8_t battery_percent;   /**< 0..100, or -1 if absent */
     int has_property;
     int is_handsfree;
     int is_connected;         /**< 1=connected, 0=disconnected, -1=unknown */
@@ -68,12 +68,6 @@ typedef struct octans_bt_evidence {
     int system_fallback;
 } octans_bt_evidence_t;
 int octans_bt_evidence_live(const octans_bt_evidence_t *evidence);
-/* Verify one diagnostic candidate without repeating the system-wide PnP passes. */
-void octans_bt_verify_candidate(octans_bt_battery_t *item, octans_bt_evidence_t *evidence);
-/* With evidence, NULL target lists metadata only. Never start a lookup for unrelated peers. */
-size_t octans_bt_diagnose(octans_bt_battery_t *out, size_t max_count, octans_bt_evidence_t *evidence,
-                          const char *target);
-
 #ifdef __cplusplus
 }
 #endif
