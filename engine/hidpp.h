@@ -68,7 +68,7 @@ typedef struct octans_hidpp_ident {
  * Parse a 0x0003 getDeviceInfo reply payload (bytes after the 4-byte HID++ header).
  *
  * Hardware reference (PRO X SUPERLIGHT, receiver 046D:C547, slot 1):
- *   04 3C1784E6 00 0C 4093 C094 00 00 02 01 00
+ *   04 xxxxxxxx 00 0C 4093 C094 00 00 02 01 00
  *   |  unitId   |  |modelId   |  |   caps   |
  * Both 0x4093 (wireless model id) and 0xC094 (wired USB pid) match the official
  * G HUB device database entry "046d_4093" / "046d_c094" for modelId
@@ -91,7 +91,7 @@ octans_device_kind_t octans_hidpp_map_kind(uint8_t dev_type);
  * Poll all Logitech HID++ devices in `ifaces[0..iface_count-1]`.
  * Appends discovered device readings to `out[0..max_out-1]`; returns count appended.
  */
-size_t octans_hidpp_poll_all(const octans_merge_state_t *schedule,
+size_t octans_hidpp_poll_all(octans_merge_state_t *schedule,
                              const uint8_t *query,
                              const octans_hid_info_t *ifaces,
                              size_t iface_count,

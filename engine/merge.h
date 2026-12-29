@@ -28,12 +28,22 @@ typedef struct octans_saved_alias {
     wchar_t alias[64];
 } octans_saved_alias_t;
 
+/* Negative cache for unanswered requests, including empty receiver slots. */
+typedef struct {
+    uint64_t group, retry_ms;
+    unsigned channel, failures;
+} poll_failure_t;
+
 typedef struct octans_merge_state {
+    poll_failure_t failures[64];
+    uint64_t scan_ms;
     octans_device_slot_t slots[OCTANS_MAX_DEVICES];
     char pinned_id[64];
     octans_saved_alias_t saved_aliases[OCTANS_MAX_DEVICES];
     size_t saved_alias_count;
 } octans_merge_state_t;
+
+void poll_result(octans_merge_state_t *m, const char *group, unsigned channel, int ok);
 
 /** A nonzero channel identifies a shared receiver slot. */
 int octans_merge_deferred(const octans_merge_state_t *m, const char *group, unsigned channel);

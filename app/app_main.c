@@ -82,7 +82,7 @@ static void disable_window_ime_c(HWND hwnd) {
     if (!hwnd) return;
     typedef HANDLE(WINAPI *imm_assoc_fn)(HWND, HANDLE);
     HMODULE imm32 = GetModuleHandleW(L"imm32.dll");
-    if (!imm32) imm32 = LoadLibraryW(L"imm32.dll");
+    if (!imm32) imm32 = LoadLibraryExW(L"imm32.dll", NULL, LOAD_LIBRARY_SEARCH_SYSTEM32);
     if (imm32) {
         imm_assoc_fn fn = (imm_assoc_fn)GetProcAddress(imm32, "ImmAssociateContext");
         if (fn) fn(hwnd, NULL);

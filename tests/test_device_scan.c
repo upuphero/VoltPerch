@@ -34,5 +34,26 @@ int test_device_scan(void) {
     rows[0].power_state = OCTANS_PWR_DISCHARGING;
     octans_merge_apply(&m, rows, 1, 302000);
     CHECK(m.slots[0].view.power_state == OCTANS_PWR_DISCHARGING);
+    m.scan_ms = 100;
+    poll_result(&m, "dongle", 2, 0);
+    CHECK(octans_merge_deferred(&m, "dongle", 2));
+    CHECK(!octans_merge_deferred(&m, "dongle", 1));
+    CHECK(!octans_merge_deferred(&m, "other", 2));
+    m.scan_ms += 30000;
+    CHECK(!octans_merge_deferred(&m, "dongle", 2));
+    poll_result(&m, "dongle", 2, 0);
+    m.scan_ms += 30000;
+    CHECK(octans_merge_deferred(&m, "dongle", 2));
+    poll_result(&m, "dongle", 2, 1);
+    CHECK(!octans_merge_deferred(&m, "dongle", 2));
+    octans_merge_init(&m);
+    strcpy(rows[2].source_tag, "hid");
+    octans_merge_apply(&m, rows + 2, 2, 340000);
+    CHECK(octans_merge_export(&m, NULL, 0) == 1);
+    CHECK(!strcmp(m.slots[0].source, "ble_gatt"));
+    rows[2].battery_percent = 8;
+    strcpy(rows[2].source_tag, "ble_gatt");
+    octans_merge_apply(&m, rows + 2, 2, 340001);
+    CHECK(m.slots[0].view.battery_percent == 8);
     return checks;
 }

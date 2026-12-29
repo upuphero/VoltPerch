@@ -56,8 +56,8 @@ size_t octans_xinput_enumerate_except(octans_xinput_battery_t *out, size_t max_c
     if (disconnected) *disconnected = 0;
     if (!out || max_count == 0) return 0;
 
-    HMODULE mod = LoadLibraryW(L"xinput1_4.dll");
-    if (!mod) mod = LoadLibraryW(L"xinput9_1_0.dll");
+    HMODULE mod = LoadLibraryExW(L"xinput1_4.dll", NULL, LOAD_LIBRARY_SEARCH_SYSTEM32);
+    if (!mod) mod = LoadLibraryExW(L"xinput9_1_0.dll", NULL, LOAD_LIBRARY_SEARCH_SYSTEM32);
     if (!mod) return 0;
 
     /* Cast through void* to avoid -Wcast-function-type under -Werror. */

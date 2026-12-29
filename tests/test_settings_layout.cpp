@@ -116,5 +116,18 @@ int main() {
             }
         }
     }
+    const UINT scales[] = {96, 120, 144, 192};
+    for (UINT dpi : scales) {
+        SettingsState s{};
+        s.dpi = dpi;
+        s.query_mode = 0;
+        s.width_scale = 1;
+        s.expanded = s.fixed_pos = s.background_pos = s.numbers_pos = 1;
+        LayoutSettings(s, 1080.f * 96 / dpi);
+        if (s.rc_autostart.bottom >= s.rc_display_mode.top ||
+            s.rc_poll_interval.bottom >= s.rc_query_mode.top ||
+            s.rc_query_mode.bottom >= s.rows[0].top || s.rows[0].bottom >= s.logical_h) return 7;
+        ++checked;
+    }
     printf("Settings layout: %d checks passed\n", checked);
 }

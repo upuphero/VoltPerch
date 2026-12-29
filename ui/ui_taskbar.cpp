@@ -707,7 +707,7 @@ static DWORD WINAPI TaskbarProbeThreadProc(LPVOID ctx) {
             }
             if (!measured && scan.classic_list && !scan.xaml_bridge) {
                 if (!oleacc_mod) {
-                    oleacc_mod = LoadLibraryW(L"oleacc.dll");
+                    oleacc_mod = LoadLibraryExW(L"oleacc.dll", NULL, LOAD_LIBRARY_SEARCH_SYSTEM32);
                     if (oleacc_mod) {
                         acc_fn = reinterpret_cast<AccessibleObjectFromWindowFn>(
                             GetProcAddress(oleacc_mod, "AccessibleObjectFromWindow"));

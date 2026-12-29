@@ -178,7 +178,7 @@ static BOOL CALLBACK bt_init_dyn_apis(PINIT_ONCE once, PVOID param, PVOID *resul
     (void)param;
     (void)result;
 
-    HMODULE hcom = LoadLibraryW(L"combase.dll");
+    HMODULE hcom = LoadLibraryExW(L"combase.dll", NULL, LOAD_LIBRARY_SEARCH_SYSTEM32);
     if (hcom) {
         g_bt_apis.ro_init = (pfn_RoInitialize)(void *)GetProcAddress(hcom, "RoInitialize");
         g_bt_apis.ro_uninit = (pfn_RoUninitialize)(void *)GetProcAddress(hcom, "RoUninitialize");
@@ -186,7 +186,7 @@ static BOOL CALLBACK bt_init_dyn_apis(PINIT_ONCE once, PVOID param, PVOID *resul
         g_bt_apis.win_str_ref = (pfn_WindowsCreateStringReference)(void *)GetProcAddress(hcom, "WindowsCreateStringReference");
     }
 
-    HMODULE hbth = LoadLibraryW(L"bthprops.cpl");
+    HMODULE hbth = LoadLibraryExW(L"bthprops.cpl", NULL, LOAD_LIBRARY_SEARCH_SYSTEM32);
     if (hbth) {
         g_bt_apis.bt_get_info = (pfn_BluetoothGetDeviceInfo)(void *)GetProcAddress(hbth, "BluetoothGetDeviceInfo");
     }

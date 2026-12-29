@@ -69,13 +69,6 @@ void octans_ble_stop(void);
 /** Copy the current advertisement cache, newest entries first. Returns the copied count. */
 size_t octans_ble_snapshot(octans_ble_apple_adv_t *out, size_t max_count);
 
-/** Diagnostic counters: total BLE reports seen / Apple reports decoded. */
-uint32_t octans_ble_total_reports(void);
-uint32_t octans_ble_apple_reports(void);
-
-/** Last watcher start HRESULT, for CLI diagnostics (0 when it never failed). */
-long octans_ble_last_error(void);
-
 #ifdef __cplusplus
 }
 #endif

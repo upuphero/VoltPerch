@@ -227,8 +227,6 @@ int octans_ble_parse_apple(const uint8_t *data, size_t len, octans_ble_apple_adv
 
 static SRWLOCK g_lock = SRWLOCK_INIT;
 static octans_ble_apple_adv_t g_cache[OCTANS_BLE_MAX_ADVERTS];
-static volatile LONG g_total_reports;
-static volatile LONG g_apple_reports;
 
 static void store_adv(const octans_ble_apple_adv_t *adv) {
     AcquireSRWLockExclusive(&g_lock);
@@ -274,13 +272,6 @@ size_t octans_ble_snapshot(octans_ble_apple_adv_t *out, size_t max_count) {
     return n;
 }
 
-uint32_t octans_ble_total_reports(void) {
-    return (uint32_t)InterlockedCompareExchange(&g_total_reports, 0, 0);
-}
-
-uint32_t octans_ble_apple_reports(void) {
-    return (uint32_t)InterlockedCompareExchange(&g_apple_reports, 0, 0);
-}
 
 /* ============================================================================
  * Watcher plumbing
@@ -289,7 +280,7 @@ uint32_t octans_ble_apple_reports(void) {
 static void ble_load_apis(void) {
     if (g_apis.resolved) return;
     g_apis.resolved = 1;
-    HMODULE hcom = LoadLibraryW(L"combase.dll");
+    HMODULE hcom = LoadLibraryExW(L"combase.dll", NULL, LOAD_LIBRARY_SEARCH_SYSTEM32);
     if (!hcom) return;
     g_apis.ro_init = (pfn_RoInitialize)(void *)GetProcAddress(hcom, "RoInitialize");
     g_apis.ro_activate = (pfn_RoActivateInstance)(void *)GetProcAddress(hcom, "RoActivateInstance");
@@ -302,7 +293,6 @@ static int guid_eq(const GUID *a, const GUID *b) {
 }
 
 static void on_received(octans_args_obj_t *args) {
-    InterlockedIncrement(&g_total_reports);
     octans_adv_obj_t *adv = NULL;
     UINT64 addr = 0;
     INT16 rssi = -127;
@@ -335,7 +325,6 @@ static void on_received(octans_args_obj_t *args) {
                                 decoded.rssi = rssi;
                                 decoded.tick_ms = GetTickCount64();
                                 store_adv(&decoded);
-                                InterlockedIncrement(&g_apple_reports);
                             }
                         }
                         access->v->Release(access);
@@ -402,7 +391,6 @@ static octans_handler_obj_t g_handler = {
 static octans_watcher_obj_t *g_watcher;
 static int64_t g_token;
 static int g_ro_ready;
-static long g_last_error;
 
 enum {
     OCTANS_WATCHER_STARTED = 1,
@@ -418,14 +406,12 @@ int octans_ble_start(void) {
     ble_load_apis();
     if (!g_apis.ro_init || !g_apis.ro_activate || !g_apis.create_string ||
         !g_apis.delete_string) {
-        g_last_error = (long)0x80004005L;
         return -1;
     }
 
     if (!g_ro_ready) {
         HRESULT hr = g_apis.ro_init(1 /* RO_INIT_MULTITHREADED */);
         if (FAILED(hr) && hr != (HRESULT)0x80010106L /* RPC_E_CHANGED_MODE */) {
-            g_last_error = (long)hr;
             return -1;
         }
         g_ro_ready = 1;
@@ -435,12 +421,10 @@ int octans_ble_start(void) {
         INT32 status = -1;
         if (SUCCEEDED(g_watcher->v->get_Status(g_watcher, &status))) {
             if (octans_ble_watcher_status_is_running((int)status)) {
-                g_last_error = 0;
                 return 0;
             }
             if (status == OCTANS_WATCHER_STOPPED || status == OCTANS_WATCHER_ABORTED) {
                 HRESULT hr = g_watcher->v->Start(g_watcher);
-                g_last_error = (long)hr;
                 if (SUCCEEDED(hr)) return 0;
             }
         }
@@ -453,14 +437,12 @@ int octans_ble_start(void) {
     void *class_name = NULL;
     if (FAILED(g_apis.create_string(kClass, (UINT32)(sizeof(kClass) / sizeof(kClass[0]) - 1u),
                                     &class_name))) {
-        g_last_error = (long)0x80004005L;
         return -1;
     }
     void *instance = NULL;
     HRESULT hr = g_apis.ro_activate(class_name, &instance);
     g_apis.delete_string(class_name);
     if (FAILED(hr) || !instance) {
-        g_last_error = (long)hr;
         return -1;
     }
 
@@ -469,25 +451,22 @@ int octans_ble_start(void) {
     hr = obj->v->QueryInterface(obj, &OCTANS_IID_WATCHER, (void **)&watcher);
     obj->v->Release(instance);
     if (FAILED(hr) || !watcher) {
-        g_last_error = (long)hr;
         return -1;
     }
 
+    watcher->v->put_ScanningMode(watcher, 0); /* Passive */
     hr = watcher->v->add_Received(watcher, &g_handler, &g_token);
     if (FAILED(hr)) {
         watcher->v->Release(watcher);
-        g_last_error = (long)hr;
         return -1;
     }
     hr = watcher->v->Start(watcher);
     if (FAILED(hr)) {
         watcher->v->remove_Received(watcher, g_token);
         watcher->v->Release(watcher);
-        g_last_error = (long)hr;
         return -1;
     }
     g_watcher = watcher;
-    g_last_error = 0;
     return 0;
 }
 
@@ -507,8 +486,4 @@ void octans_ble_stop(void) {
     AcquireSRWLockExclusive(&g_lock);
     memset(g_cache, 0, sizeof(g_cache));
     ReleaseSRWLockExclusive(&g_lock);
-}
-
-long octans_ble_last_error(void) {
-    return g_last_error;
 }

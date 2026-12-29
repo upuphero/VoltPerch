@@ -368,7 +368,6 @@ typedef struct hidpp_channel {
     uint8_t swid_idx;
     int last_err;
     int last_err_is_v10;
-    int last_wrote;
     uint8_t last_err_code;
 } hidpp_channel_t;
 
@@ -388,7 +387,6 @@ static int hidpp_xfer_once(hidpp_channel_t *ch,
                            uint8_t out_params[16]) {
     ch->last_err = 0;
     ch->last_err_is_v10 = 0;
-    ch->last_wrote = 0;
     ch->last_err_code = 0;
     ch->swid_idx = (uint8_t)((ch->swid_idx + 1u) % 6u);
     uint8_t swid = g_swids[ch->swid_idx];
@@ -402,7 +400,6 @@ static int hidpp_xfer_once(hidpp_channel_t *ch,
     if (hidpp_write(ch, &ch->long_dev, req, sizeof(req)) < 0) {
         return 0;
     }
-    ch->last_wrote = 1;
 
     ULONGLONG deadline = GetTickCount64() + (ULONGLONG)timeout_ms;
     while (!octans_hid_paused() && GetTickCount64() < deadline) {
@@ -593,21 +590,8 @@ static int hidpp_query_slot(hidpp_channel_t *ch,
     uint8_t ping_ans[16];
     int ping_ok = hidpp_xfer(ch, slot, 0x00u, 0x01u, NULL, 0, is_receiver ? 1000u : 600u, ping_ans);
 
-    /* Wake-up retry if device reports ResourceError (0x0B) on first ping */
-    if (!ping_ok && ch->last_err && !ch->last_err_is_v10 && ch->last_err_code == 0x0Bu) {
-        Sleep(80);
-        ping_ok = hidpp_xfer(ch, slot, 0x00u, 0x01u, NULL, 0, 800u, ping_ans);
-    }
-
-    /* Parked 2.4G mice (PRO X SUPERLIGHT measured on 046D:C547) silently swallow the first
-     * packet while the receiver wakes them: no reply and no HID++ error frame, then the
-     * retried ping answers in ~600-900 ms. Without this second chance a single 15 s poll
-     * window is lost and the UI flickers into a false Sleeping state. */
-    if (!ch->is_bluetooth && !ping_ok && !ch->last_err && ch->last_wrote) {
-        Sleep(60);
-        ping_ok = hidpp_xfer(ch, slot, 0x00u, 0x01u, NULL, 0, 1200u, ping_ans);
-    }
-
+    /* Stop on a sleeping receiver. Retry only on a later scheduled scan. */
+    if (!ping_ok && !ch->last_err) return 0;
     if (!ping_ok && ch->last_err) {
         /* Empty / unpaired receiver slot: HID++ 1.0 0x8F err 0x08 OR HID++ 2.0 0xFF err 0x0C */
         if ((ch->last_err_is_v10 && ch->last_err_code == 0x08u) ||
@@ -737,7 +721,7 @@ void octans_hidpp_c54f_identity(const char *group, uint8_t slot, octans_proto_re
              (unsigned long long)device_key(group), (unsigned)slot);
 }
 
-size_t octans_hidpp_poll_all(const octans_merge_state_t *schedule,
+size_t octans_hidpp_poll_all(octans_merge_state_t *schedule,
                              const uint8_t *query,
                              const octans_hid_info_t *ifaces,
                              size_t iface_count,
@@ -757,7 +741,7 @@ size_t octans_hidpp_poll_all(const octans_merge_state_t *schedule,
         const octans_hid_info_t *alt_long = NULL, *alt_short = NULL;
 
         for (size_t j = i; j < iface_count; ++j) {
-            if (ifaces[j].vid != OCTANS_LOGITECH_VID) continue;
+            if (!query[j] || ifaces[j].vid != OCTANS_LOGITECH_VID) continue;
             if (strcmp(ifaces[i].group_key, ifaces[j].group_key) != 0) continue;
             seen_group[j] = 1;
 
@@ -794,6 +778,7 @@ size_t octans_hidpp_poll_all(const octans_merge_state_t *schedule,
         ch.is_bluetooth = long_if->is_bluetooth;
         if (octans_hid_open(long_if->path, 1, 1, &ch.long_dev) < 0 || !ch.long_dev.can_write) {
             octans_hid_close(&ch.long_dev);
+            poll_result(schedule, long_if->group_key, 0, 0);
             continue;
         }
         if (short_if && octans_hid_open(short_if->path, 1, 1, &ch.short_dev) == 0) {
@@ -805,11 +790,14 @@ size_t octans_hidpp_poll_all(const octans_merge_state_t *schedule,
         size_t added_this_group = 0;
 
         if (is_rx) {
+            poll_result(schedule, long_if->group_key, 0, 1);
             const uint8_t last = long_if == alt_long ? 1u : 6u;
             for (uint8_t slot = 1; slot <= last && count < max_out; ++slot) {
                 if (octans_merge_deferred(schedule, long_if->group_key, slot)) continue;
                 octans_proto_reading_t r;
-                if (hidpp_query_slot(&ch, long_if, slot, 1, &r)) {
+                int found = hidpp_query_slot(&ch, long_if, slot, 1, &r);
+                poll_result(schedule, long_if->group_key, slot, found);
+                if (found) {
                     octans_hidpp_c54f_identity(long_if->group_key, slot, &r);
                     r.poll_channel = slot;
                     out[count++] = r;
@@ -819,8 +807,7 @@ size_t octans_hidpp_poll_all(const octans_merge_state_t *schedule,
         } else if (long_if->is_bluetooth) {
             /* Bluetooth HID++ uses deviceIndex 0x00 (0xFF times out on BT). */
             octans_proto_reading_t r;
-            if (hidpp_query_slot(&ch, long_if, 0x00u, 0, &r) ||
-                hidpp_query_slot(&ch, long_if, 0xFFu, 0, &r)) {
+            if (hidpp_query_slot(&ch, long_if, 0x00u, 0, &r)) {
                 out[count++] = r;
                 ++added_this_group;
             }
@@ -833,6 +820,7 @@ size_t octans_hidpp_poll_all(const octans_merge_state_t *schedule,
             }
         }
 
+        if (!is_rx) poll_result(schedule, long_if->group_key, 0, count > group_start);
         for (size_t k = group_start; k < count; ++k)
             memcpy(out[k].poll_group, long_if->group_key, sizeof(out[k].poll_group));
         if (ch.has_short) octans_hid_close(&ch.short_dev);

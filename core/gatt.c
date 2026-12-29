@@ -146,7 +146,7 @@ static service_t *attach(const wchar_t *path, int mode) {
     return NULL;
 }
 
-size_t gatt_poll(octans_proto_reading_t *out, size_t cap, int mode) {
+size_t gatt_poll(octans_proto_reading_t *out, size_t cap, int mode, const octans_merge_state_t *schedule) {
     HDEVINFO set = SetupDiGetClassDevsW(&battery_service, NULL, NULL,
                                         DIGCF_PRESENT | DIGCF_DEVICEINTERFACE);
     if (set == INVALID_HANDLE_VALUE) return 0;
@@ -175,6 +175,9 @@ size_t gatt_poll(octans_proto_reading_t *out, size_t cap, int mode) {
         service_t *s = attach(buf.detail.DevicePath, mode);
         if (!s) continue;
         s->seen = 1;
+        char id[64];
+        snprintf(id, sizeof(id), "bt:%s", mac);
+        if (octans_merge_deferred(schedule, id, 0)) continue;
         uint64_t now = GetTickCount64();
         uint64_t sample = (uint64_t)InterlockedCompareExchange64(&s->sample, 0, 0);
         uint64_t stamp = sample >> 8;

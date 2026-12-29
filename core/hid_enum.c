@@ -8,6 +8,7 @@
 #include <hidpi.h>
 
 #include "hid_enum.h"
+#include "hotplug.h"
 #include "bluetooth.h"
 #include "hid_dev.h"
 
@@ -238,6 +239,7 @@ static void probe_single_interface(const wchar_t *path, DEVINST dev_inst, octans
     }
 
     build_group_key(path, info->group_key, sizeof(info->group_key));
+    int identified = 0;
     if (info->is_bluetooth) {
         /* Resolve the paired parent instead of guessing identity from product names. */
         DEVINST node = dev_inst;
@@ -250,14 +252,21 @@ static void probe_single_interface(const wchar_t *path, DEVINST dev_inst, octans
             node = parent;
         }
         if (!info->bt_mac[0]) octans_bt_extract_mac(path, info->bt_mac);
-        if (info->bt_mac[0]) snprintf(info->group_key, sizeof(info->group_key), "bt:%s", info->bt_mac);
+        identified = info->bt_mac[0] != 0;
+        if (identified) snprintf(info->group_key, sizeof(info->group_key), "bt:%s", info->bt_mac);
     } else {
         uint32_t usb_hash = resolve_usb_parent_hash(dev_inst, &info->unique_usb_id);
         if (usb_hash != 0u) {
             append_group_key_tag(info->group_key, sizeof(info->group_key), usb_hash);
+            identified = 1;
         }
     }
 
+    if (!identified) {
+        /* Shared VID/PID alone is insufficient, even for identical receivers. */
+        snprintf(info->group_key, sizeof(info->group_key), "path:%016llx",
+                 (unsigned long long)octans_hotplug_path_key(path));
+    }
     if (octans_hid_paused()) return;
     /* Always open with dwDesiredAccess = 0 during enumeration (zero-interference). */
     HANDLE h = CreateFileW(path,

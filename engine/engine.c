@@ -304,8 +304,11 @@ static size_t scan_hid(octans_engine_t *eng, octans_proto_reading_t *r, size_t c
             if (!strcmp(r[j].poll_group, h->group_key)) claimed = 1;
         if (claimed) continue;
         if (eng->mode != PASSIVE && razer_match(h) >= 0) {
+            size_t before = count;
             if (razer_poll(h, &r[count])) ++count;
-            if (count < cap && octans_razer_query_peer(h, &r[count])) ++count;
+            if (count < cap && !octans_merge_deferred(&eng->merge, h->group_key, 1) &&
+                octans_razer_query_peer(h, &r[count])) ++count;
+            poll_result(&eng->merge, h->group_key, 0, count > before);
             continue;
         }
         int pct = standard_hid(eng, h);
@@ -334,7 +337,7 @@ static size_t scan_hid(octans_engine_t *eng, octans_proto_reading_t *r, size_t c
     return count;
 }
 
-static size_t scan_system(octans_proto_reading_t *out, size_t cap, int mode) {
+static size_t scan_system(octans_proto_reading_t *out, size_t cap, int mode, const octans_merge_state_t *m) {
     size_t n = 0;
     if (mode != ACTIVE) {
         octans_bt_battery_t bt[OCTANS_MAX_BT_DEVICES];
@@ -357,7 +360,7 @@ static size_t scan_system(octans_proto_reading_t *out, size_t cap, int mode) {
         }
         n += octans_airpods_poll(out + n, cap - n, GetTickCount64());
     }
-    n += gatt_poll(out + n, cap - n, mode);
+    n += gatt_poll(out + n, cap - n, mode, m);
     if (mode == PASSIVE) return n;
     octans_xinput_battery_t pads[4];
     size_t num = octans_xinput_enumerate(pads, 4);
@@ -386,13 +389,15 @@ static int poll_devices(octans_engine_t *eng, int manual) {
     if (lock != WAIT_OBJECT_0 && lock != WAIT_ABANDONED) return OCTANS_ERR_TIMEOUT;
     int changed = InterlockedExchange(&eng->invalidated, 0);
     if (changed) octans_engine_drop_listeners(eng);
+    if (manual || changed) memset(eng->merge.failures, 0, sizeof(eng->merge.failures));
+    eng->merge.scan_ms = GetTickCount64();
     uint64_t now = GetTickCount64();
     for (size_t i = 0; i < OCTANS_MAX_DEVICES; ++i) {
         octans_device_slot_t *s = &eng->merge.slots[i];
         s->deferred = s->in_use && !manual && !changed && now < s->poll_due_ms;
     }
     octans_proto_reading_t batch[OCTANS_MAX_DEVICES * 2];
-    size_t n = scan_system(batch, ARRAYSIZE(batch), eng->mode);
+    size_t n = scan_system(batch, ARRAYSIZE(batch), eng->mode, &eng->merge);
     n += scan_hid(eng, batch + n, ARRAYSIZE(batch) - n);
     ReleaseMutex(eng->poll_mutex);
     if (octans_hid_paused()) return OCTANS_ERR_IO;
@@ -720,8 +725,8 @@ static void autostart_task_session_close(octans_task_session_t *s) {
 
 static int autostart_task_session_open(octans_task_session_t *s) {
     memset(s, 0, sizeof(*s));
-    s->ole32 = LoadLibraryW(L"ole32.dll");
-    s->oleaut32 = LoadLibraryW(L"oleaut32.dll");
+    s->ole32 = LoadLibraryExW(L"ole32.dll", NULL, LOAD_LIBRARY_SEARCH_SYSTEM32);
+    s->oleaut32 = LoadLibraryExW(L"oleaut32.dll", NULL, LOAD_LIBRARY_SEARCH_SYSTEM32);
     if (!s->ole32 || !s->oleaut32) {
         autostart_task_session_close(s);
         return 0;

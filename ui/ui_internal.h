@@ -264,7 +264,7 @@ static inline UINT GetMonitorDpiSafe(HMONITOR mon, HWND fallback_hwnd) {
     if (mon) {
         typedef HRESULT (WINAPI *GetDpiForMonitorFn)(HMONITOR, int, UINT *, UINT *);
         HMODULE shcore = GetModuleHandleW(L"shcore.dll");
-        if (!shcore) shcore = LoadLibraryW(L"shcore.dll");
+        if (!shcore) shcore = LoadLibraryExW(L"shcore.dll", NULL, LOAD_LIBRARY_SEARCH_SYSTEM32);
         if (shcore) {
             auto fn = reinterpret_cast<GetDpiForMonitorFn>(GetProcAddress(shcore, "GetDpiForMonitor"));
             if (fn) {
@@ -296,7 +296,7 @@ static inline void DisableWindowIme(HWND hwnd) {
     if (!hwnd) return;
     typedef HANDLE (WINAPI *ImmAssociateContextFn)(HWND, HANDLE);
     HMODULE imm32 = GetModuleHandleW(L"imm32.dll");
-    if (!imm32) imm32 = LoadLibraryW(L"imm32.dll");
+    if (!imm32) imm32 = LoadLibraryExW(L"imm32.dll", NULL, LOAD_LIBRARY_SEARCH_SYSTEM32);
     if (imm32) {
         auto fn = reinterpret_cast<ImmAssociateContextFn>(GetProcAddress(imm32, "ImmAssociateContext"));
         if (fn) fn(hwnd, nullptr);

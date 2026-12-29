@@ -1,4 +1,5 @@
 #include "merge.h"
+#include "identity.h"
 
 #include <ctype.h>
 #include <stdio.h>
@@ -90,8 +91,32 @@ int octans_merge_set_alias(octans_merge_state_t *m, const char *device_id, const
 }
 
 
+void poll_result(octans_merge_state_t *m, const char *group, unsigned channel, int ok) {
+    if (!m || !group || !*group) return;
+    uint64_t key = device_key(group);
+    poll_failure_t *oldest = m->failures;
+    for (size_t i = 0; i < sizeof(m->failures) / sizeof(*oldest); ++i) {
+        poll_failure_t *f = m->failures + i;
+        if (f->group == key && f->channel == channel) {
+            if (ok) *f = (poll_failure_t){0};
+            else {
+                if (f->failures < 4) ++f->failures;
+                f->retry_ms = m->scan_ms + (15000ULL << f->failures);
+            }
+            return;
+        }
+        if (f->retry_ms < oldest->retry_ms) oldest = f;
+    }
+    if (!ok) *oldest = (poll_failure_t){key, m->scan_ms + 30000, channel, 1};
+}
+
 int octans_merge_deferred(const octans_merge_state_t *m, const char *group, unsigned channel) {
     if (!m || !group || !*group) return 0;
+    uint64_t key = device_key(group);
+    for (size_t i = 0; i < sizeof(m->failures) / sizeof(m->failures[0]); ++i) {
+        const poll_failure_t *f = m->failures + i;
+        if (f->group == key && f->channel == channel && f->retry_ms > m->scan_ms) return 1;
+    }
     for (size_t i = 0; i < OCTANS_MAX_DEVICES; ++i) {
         const octans_device_slot_t *s = &m->slots[i];
         if (s->in_use && s->deferred && s->channel == channel && !strcmp(group, s->group)) return 1;
@@ -133,7 +158,7 @@ void octans_merge_apply(octans_merge_state_t *m, const octans_proto_reading_t *b
         s->misses = 0;
         s->level = r->level;
         strcpy(s->source, r->source_tag);
-        strcpy(s->group, r->poll_group);
+        strcpy(s->group, r->poll_group[0] ? r->poll_group : r->stable_id);
         s->channel = r->poll_channel;
         if (!v->name[0] || wcscmp(r->name, L"Bluetooth LE")) wcscpy(s->raw_name, r->name);
         const wchar_t *alias = find_saved_alias(m, r->stable_id);
@@ -159,8 +184,9 @@ void octans_merge_apply(octans_merge_state_t *m, const octans_proto_reading_t *b
     }
     for (size_t i = 0; i < OCTANS_MAX_DEVICES; ++i) {
         octans_device_slot_t *s = &m->slots[i];
-        if (!s->in_use || best[i] || s->deferred) continue;
-        if (s->view.conn == OCTANS_CONN_BLUETOOTH || !strcmp(s->source,"xinput") ||
+        if (!s->in_use || best[i]) continue;
+        if (s->deferred && (!s->misses || now - s->view.updated_ms < OCTANS_ASLEEP_KEEP_MS)) continue;
+        if (s->view.conn == OCTANS_CONN_BLUETOOTH || !strcmp(s->source, "xinput") ||
             now - s->view.updated_ms >= OCTANS_ASLEEP_KEEP_MS) {
             memset(s, 0, sizeof(*s));
         } else {

@@ -31,7 +31,7 @@ int main() {
         if (GetState().is_dark != !!i || GetState().language != (i ? UI_LANG_ZH_CN : UI_LANG_EN)) return 2;
         octans_ui_show_panel(-1,-1);
         if (!IsWindow(PanelGetHwnd())) return 3;
-        if (!SetTimer(nullptr, 0, 200, exercise)) return 4;
+        if (!SetTimer(nullptr, 0, 1200, exercise)) return 4;
         ShowSettingsDialog(PanelGetHwnd());
         if (opened != i + 1 || GetState().active_settings_hwnd) return 5;
         ActionTriggerRefresh();
