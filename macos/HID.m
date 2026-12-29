@@ -104,7 +104,11 @@ static void razer(IOHIDDeviceRef device, octans_hid_info_t *h, NSString *key, NS
     }
     IOHIDDeviceClose(device, 0);
     if (raw < 0) return;
-    NSString *name = [NSString stringWithFormat:@"Razer %ls", razer_devices[index].name];
+    // wchar_t is UTF-32 on Darwin, while NSString's %ls expects UTF-16.
+    const wchar_t *model = razer_devices[index].name;
+    NSString *label = [[NSString alloc] initWithBytes:model length:wcslen(model) * sizeof(*model)
+                                            encoding:NSUTF32LittleEndianStringEncoding];
+    NSString *name = [@"Razer " stringByAppendingString:label ?: @"USB"];
     BOOL charging = h->pid == 0x007b ? octans_razer_viper_charge(charge) == 1 : charge == 1;
     add(rows, key, name, @"Razer", (raw * 100 + 127) / 255, charging, NO);
 }

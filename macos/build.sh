@@ -18,7 +18,7 @@ sources=(macos/{Battery,Bluetooth,Monitor,Panel,main}.swift)
 common=(-swift-version 5 -import-objc-header macos/Bridge.h -I include -Xcc -Iinclude
         -framework SwiftUI -framework AppKit -framework CoreBluetooth -framework IOKit
         -framework GameController -framework ServiceManagement -framework UserNotifications)
-for arch in arm64 x86_64; do
+for arch in x86_64 arm64; do
     target="$arch-apple-macosx13.0"
     mkdir -p "$root/$arch"
     objects=()
@@ -29,6 +29,10 @@ for arch in arm64 x86_64; do
         xcrun clang "${opts[@]}" -c "$src" -o "$obj"
         objects+=("$obj")
     done
+    if [[ "$(uname -m)" == "$arch" ]]; then
+        xcrun swiftc "${common[@]}" -target "$target" -D TESTING -typecheck \
+            "${sources[@]}" macos/Tests.swift
+    fi
     xcrun swiftc "${common[@]}" -target "$target" -Osize -whole-module-optimization \
         "${sources[@]}" "${objects[@]}" -o "$root/$arch/VoltPerch"
     if [[ "$(uname -m)" == "$arch" ]]; then
