@@ -173,13 +173,13 @@ final class Monitor: ObservableObject {
         timer?.invalidate()
         readControllers()
         let active = !passive
-        let token = generation
+        let scanGeneration = generation
         bluetooth.refresh(active: active, seconds: seconds)
         DispatchQueue.global(qos: .utility).async {
             let result = LocalSources.read(active: active)
             DispatchQueue.main.async {
                 self.busy = false
-                if self.generation == token && !self.suspended {
+                if self.generation == scanGeneration && !self.suspended {
                     self.accessories = result.rows
                     self.unavailable = result.failed
                     self.retry = result.failed ? min(3, self.retry + 1) : 0

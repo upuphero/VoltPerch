@@ -201,7 +201,7 @@ static void logitech(IOHIDDeviceRef device, octans_hid_info_t *h, NSString *key,
     IOHIDDeviceClose(device, 0);
 }
 
-NSArray *VPReadHID(BOOL active) {
+NSArray<NSDictionary<NSString *, id> *> *VPReadHID(BOOL active) {
     NSMutableArray *rows = [NSMutableArray array];
     const char *classes[] = {"AppleDeviceManagementHIDEventService", "IOHIDDevice"};
     for (int i = 0; i < 2; i++) {

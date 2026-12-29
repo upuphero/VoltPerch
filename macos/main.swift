@@ -2,7 +2,8 @@ import AppKit
 import SwiftUI
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
-    let monitor = Monitor()
+    private let smoke = CommandLine.arguments.contains("--smoke")
+    let monitor = Monitor(testing: CommandLine.arguments.contains("--smoke"))
     let popover = NSPopover()
     private var item: NSStatusItem!
 
@@ -15,6 +16,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         popover.contentViewController = NSHostingController(rootView: Panel(model: monitor))
         monitor.statusChanged = { [weak self] in self?.update() }
         update()
+        if smoke {
+            // The signed bundle exercises its real status item and popover without TCC prompts.
+            toggle()
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1) {
+                guard self.item.button != nil, self.popover.isShown else { exit(1) }
+                self.popover.performClose(nil)
+                print("Menu bar launch, show and close passed")
+                NSApp.terminate(nil)
+            }
+            return
+        }
         monitor.start()
         if !UserDefaults.standard.bool(forKey: "welcomed") {
             UserDefaults.standard.set(true, forKey: "welcomed")
@@ -37,7 +49,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         guard let button = item.button else { return }
         if popover.isShown { popover.performClose(nil) }
         else {
-            NSApp.activate(ignoringOtherApps: true)
+            if #available(macOS 14, *) { NSApp.activate() }
+            else { NSApp.activate(ignoringOtherApps: true) }
             popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
             popover.contentViewController?.view.window?.makeKey()
         }

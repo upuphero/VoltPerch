@@ -47,6 +47,8 @@ if grep -nE 'URLSession|NSURLConnection|NWConnection|https?://|WKWebView|WebSock
 codesign --force --sign - --timestamp=none "$app"
 codesign --verify --strict --verbose=2 "$app"
 "$bin" --cached-hid | plutil -lint -- -
+"$bin" --smoke
+
 ditto -c -k --keepParent --sequesterRsrc "$app" "$dist/VoltPerch-v0.1.0-macOS-Universal.zip"
 mkdir -p "$root/disk"
 ditto "$app" "$root/disk/VoltPerch.app"

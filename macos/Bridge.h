@@ -5,5 +5,7 @@
 #include "../engine/hidpp.h"
 #include "../engine/family_request.h"
 
-NSArray<NSDictionary<NSString *, id> *> * _Nonnull VPReadHID(BOOL active);
+NS_ASSUME_NONNULL_BEGIN
+NSArray<NSDictionary<NSString *, id> *> *VPReadHID(BOOL active);
+NS_ASSUME_NONNULL_END
 BOOL VPKnownAirPods(uint16_t model);
