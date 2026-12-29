@@ -108,7 +108,7 @@ struct PanelContext {
 
     /* Interaction & inertial scroll state */
     int hover_card = -1;
-    int hover_header_btn = 0; /* 0=none, 1=refresh, 2=more, 3=discover, 4=update_pill */
+    int hover_header_btn = 0; /* 0=none, 1=refresh, 2=more, 3=discover */
     bool mouse_tracked = false;
     int tooltip_card = -1;
     float tooltip_t = 0.0f;
@@ -117,7 +117,6 @@ struct PanelContext {
     float max_scroll_y = 0.0f;
 
     /* Cached hit rects (DIPs) */
-    D2D1_RECT_F update_pill_rc = {};
     D2D1_RECT_F refresh_btn_rc = {};
     D2D1_RECT_F more_btn_rc = {};
     D2D1_RECT_F discover_btn_rc = {};
@@ -396,7 +395,7 @@ static void ComputeLayoutMetrics() {
 
     if (count <= 1) {
         cols = 1;
-        grid_w = kCardW + 76.0f; /* Fixed 1-device width — update pill must never resize panel */
+        grid_w = kCardW + 76.0f; /* Fixed 1-device width */
         g_panel.logical_w = kPanelPadX * 2.0f + grid_w;
         grid_content_h = (count == 0 && st.demo_hooks.on_action != nullptr) ? 116.0f : kCardH;
         grid_view_h = grid_content_h;
@@ -431,15 +430,6 @@ static void ComputeLayoutMetrics() {
     g_panel.more_btn_rc = MakeRect(more_r - btn_sz, btn_y, more_r, btn_y + btn_sz);
     float ref_r = g_panel.more_btn_rc.left - 4.0f;
     g_panel.refresh_btn_rc = MakeRect(ref_r - btn_sz, btn_y, ref_r, btn_y + btn_sz);
-    if (st.auto_check_updates && st.update_available && st.scan_phase == SCAN_IDLE && !(st.demo_hooks.on_action != nullptr)) {
-        float pill_w = (count <= 1) ? 54.0f : 58.0f;
-        float pill_h = 21.0f;
-        float pill_r = g_panel.refresh_btn_rc.left - 5.0f;
-        float pill_y = kPanelPadTop + (kHeaderH - pill_h) * 0.5f;
-        g_panel.update_pill_rc = MakeRect(pill_r - pill_w, pill_y, pill_r, pill_y + pill_h);
-    } else {
-        g_panel.update_pill_rc = {};
-    }
 
     g_panel.grid_hit_rc = MakeRect(
         kPanelPadX,
@@ -714,17 +704,17 @@ static void FormatSubLabel(const octans_device_view_t &d, wchar_t *buf, size_t c
         size_t plen = 0;
         const size_t pcap = sizeof(parts) / sizeof(parts[0]);
         if (d.battery_left >= 0) {
-            _snwprintf(parts, pcap - 1, L"L%d", static_cast<int>(d.battery_left));
+            _snwprintf(parts, pcap - 1, L"L%d%ls", static_cast<int>(d.battery_left), (d.charging_parts & 1) ? L"+" : L"");
             plen = wcslen(parts);
         }
         if (d.battery_right >= 0 && plen + 8 < pcap) {
-            _snwprintf(parts + plen, pcap - 1 - plen, L"%lsR%d",
-                       plen ? L" " : L"", static_cast<int>(d.battery_right));
+            _snwprintf(parts + plen, pcap - 1 - plen, L"%lsR%d%ls",
+                       plen ? L" " : L"", static_cast<int>(d.battery_right), (d.charging_parts & 2) ? L"+" : L"");
             plen = wcslen(parts);
         }
         if (d.battery_case >= 0 && plen + 14 < pcap) {
-            _snwprintf(parts + plen, pcap - 1 - plen, L"%ls%ls%d%%",
-                       plen ? L" " : L"", Tr(STR_CASE_PREFIX), static_cast<int>(d.battery_case));
+            _snwprintf(parts + plen, pcap - 1 - plen, L"%ls%ls%d%%%ls",
+                       plen ? L" " : L"", Tr(STR_CASE_PREFIX), static_cast<int>(d.battery_case), (d.charging_parts & 4) ? L"+" : L"");
             plen = wcslen(parts);
         }
         if (conn[0] && parts[0]) {
@@ -814,21 +804,21 @@ static void FormatTooltipDetail(const octans_device_view_t &d, wchar_t *buf, siz
         size_t pl = 0;
         const size_t pc = sizeof(pb) / sizeof(pb[0]);
         if (d.battery_left >= 0) {
-            _snwprintf(pb, pc - 1, L" \u00b7 L%d", static_cast<int>(d.battery_left));
+            _snwprintf(pb, pc - 1, L" \u00b7 L%d%ls", static_cast<int>(d.battery_left), (d.charging_parts & 1) ? L"+" : L"");
             pl = wcslen(pb);
         }
         if (d.battery_right >= 0 && pl + 8 < pc) {
-            _snwprintf(pb + pl, pc - 1 - pl, L"%lsR%d", pl ? L" " : L" \u00b7 ",
-                       static_cast<int>(d.battery_right));
+            _snwprintf(pb + pl, pc - 1 - pl, L"%lsR%d%ls", pl ? L" " : L" \u00b7 ",
+                       static_cast<int>(d.battery_right), (d.charging_parts & 2) ? L"+" : L"");
             pl = wcslen(pb);
         }
         if (d.battery_case >= 0 && pl + 16 < pc) {
-            _snwprintf(pb + pl, pc - 1 - pl, L"%ls%ls%d%%", pl ? L" " : L" \u00b7 ",
-                       Tr(STR_CASE_PREFIX), static_cast<int>(d.battery_case));
+            _snwprintf(pb + pl, pc - 1 - pl, L"%ls%ls%d%%%ls", pl ? L" " : L" \u00b7 ",
+                       Tr(STR_CASE_PREFIX), static_cast<int>(d.battery_case), (d.charging_parts & 4) ? L"+" : L"");
         }
         append(pb);
     }
-    if (d.is_estimated) {
+    if (d.is_estimated && d.voltage_mv > 0) {
         append(Tr(STR_VOLTAGE_EST));
     }
     if (d.updated_ms > 0) {
@@ -1002,7 +992,7 @@ static void RenderPanel(HDC paint_dc = nullptr) {
     float header_bot = header_top + kHeaderH;
 
     D2D1_RECT_F wm_rc = MakeRect(kPanelPadX, header_top + 2.5f, kPanelPadX + 76.0f, header_top + 23.5f);
-    DrawOctansWordmark(
+    DrawVoltPerchWordmark(
         g_panel.d2d_factory.Get(),
         ctx,
         wm_rc,
@@ -1023,9 +1013,7 @@ static void RenderPanel(HDC paint_dc = nullptr) {
     }
     count_buf[47] = L'\0';
     float sub_left = kPanelPadX + 79.0f;
-    float sub_right = (g_panel.update_pill_rc.right > g_panel.update_pill_rc.left)
-        ? (g_panel.update_pill_rc.left - 6.0f)
-        : (g_panel.refresh_btn_rc.left - 6.0f);
+    float sub_right = g_panel.refresh_btn_rc.left - 6.0f;
     D2D1_RECT_F sub_rc = MakeRect(sub_left, header_top + 3.0f, sub_right, header_bot);
 
     /* Subtle whisper-quiet header cross-fade ("· 已刷新") when manual refresh completes */
@@ -1054,33 +1042,6 @@ static void RenderPanel(HDC paint_dc = nullptr) {
         }
     }
 
-    /* Optional top-right new-version notification pill ("↑ 新版") */
-    if (g_panel.update_pill_rc.right > g_panel.update_pill_rc.left) {
-        const D2D1_RECT_F &ur = g_panel.update_pill_rc;
-        bool hov = (g_panel.hover_header_btn == 4);
-        D2D1_COLOR_F up_fg = LerpColor(HexColor(0x059669, 1.0f), HexColor(0x34D399, 1.0f), tb);
-        D2D1_COLOR_F up_bg = LerpColor(
-            hov ? HexColor(0x10B981, 0.18f) : HexColor(0x10B981, 0.10f),
-            hov ? HexColor(0x34D399, 0.24f) : HexColor(0x34D399, 0.14f),
-            tb
-        );
-        D2D1_COLOR_F up_bd = LerpColor(
-            HexColor(0x059669, hov ? 0.55f : 0.30f),
-            HexColor(0x34D399, hov ? 0.65f : 0.36f),
-            tb
-        );
-
-        set_col(up_bg);
-        ctx->FillRoundedRectangle(MakeRoundedRect(ur, 10.5f, 10.5f), brush.Get());
-        set_col(up_bd);
-        ctx->DrawRoundedRectangle(
-            MakeRoundedRect(MakeRect(ur.left + 0.5f, ur.top + 0.5f, ur.right - 0.5f, ur.bottom - 0.5f), 10.0f, 10.0f),
-            brush.Get(), 1.0f
-        );
-        set_col(up_fg);
-        const wchar_t *pill_txt = Tr(STR_UPDATE_PILL);
-        ctx->DrawText(pill_txt, static_cast<UINT32>(wcslen(pill_txt)), g_panel.fmt_tooltip.Get(), ur, brush.Get());
-    }
 
     /* Refresh button */
     {
@@ -1141,7 +1102,7 @@ static void RenderPanel(HDC paint_dc = nullptr) {
         const float label_a = to_empty ? ScanRamp((back - .22f) / .56f) : idle;
         const float button_a = to_empty ? ScanRamp((back - .36f) / .64f) : idle;
         if (!empty_entry && logo_a > .001f) {
-            DrawOctansLogo(g_panel.d2d_factory.Get(), ctx, center.x, center.y, 18.5f, blend_dark,
+            DrawVoltPerchLogo(g_panel.d2d_factory.Get(), ctx, center.x, center.y, 18.5f, blend_dark,
                            false, g_panel.brand_anim_t, content_alpha * logo_a);
         }
         if (label_a > .001f) {
@@ -1445,7 +1406,7 @@ static void RenderPanel(HDC paint_dc = nullptr) {
             if (d.power_state == OCTANS_PWR_OFFLINE || d.battery_percent < 0) {
                 wcscpy(pct_buf, L"--");
             } else {
-                _snwprintf(pct_buf, 15, L"%d%%", static_cast<int>(roundf(g_panel.anims[i].display_pct)));
+                _snwprintf(pct_buf, 15, d.is_estimated ? L"~%d%%" : L"%d%%", static_cast<int>(roundf(g_panel.anims[i].display_pct)));
             }
             D2D1_RECT_F pct_rc = MakeRect(cr.left + 8.0f, cr.top + 76.0f, cr.right - 8.0f, cr.top + 101.0f);
             set_card_col(muted ? card_palette.text_muted : card_palette.text_primary);
@@ -1540,7 +1501,7 @@ static void RenderPanel(HDC paint_dc = nullptr) {
                           r * scale_in, blend_dark, g_panel.scan_elapsed_sec,
                           content_alpha * field * scan_a, g_panel.scan_anim_variant);
             const float breath = .024f * sinf(g_panel.scan_elapsed_sec * 2.3f) * field;
-            DrawOctansLogo(g_panel.d2d_factory.Get(), ctx, vcx, vcy, r * (1.f + breath),
+            DrawVoltPerchLogo(g_panel.d2d_factory.Get(), ctx, vcx, vcy, r * (1.f + breath),
                            blend_dark, false, empty_entry ? g_panel.brand_anim_t : 1.f,
                            content_alpha * (empty_entry ? 1.f : field) * scan_a);
 
@@ -1588,13 +1549,6 @@ static void RenderPanel(HDC paint_dc = nullptr) {
             FormatTooltipDetail(td, tip_text, 160);
             set_col(pal.text_primary, ClampF(g_panel.tooltip_t, 0.0f, 1.0f) * 0.92f);
             ctx->DrawText(tip_text, static_cast<UINT32>(wcslen(tip_text)), g_panel.fmt_tooltip.Get(), ftr, brush.Get(), D2D1_DRAW_TEXT_OPTIONS_CLIP);
-        } else if (g_panel.hover_header_btn == 4 && st.auto_check_updates && st.update_available) {
-            wchar_t vw[32] = {};
-            MultiByteToWideChar(CP_UTF8, 0, st.update_version, -1, vw, 32);
-            wchar_t up_hint[96] = {};
-            _snwprintf(up_hint, 95, Tr(STR_UPDATE_FOUND_HINT_FMT), vw[0] ? vw : L"");
-            set_col(LerpColor(HexColor(0x059669, 0.96f), HexColor(0x34D399, 0.96f), tb));
-            ctx->DrawText(up_hint, static_cast<UINT32>(wcslen(up_hint)), g_panel.fmt_tooltip.Get(), ftr, brush.Get(), D2D1_DRAW_TEXT_OPTIONS_CLIP);
         } else {
             wchar_t idle_hint[96] = {};
             size_t active_pins = CountActivePinnedDevices(st);
@@ -1921,11 +1875,6 @@ static void HitTestAt(float dip_x, float dip_y, int *out_card, int *out_header_b
     *out_card = -1;
     *out_header_btn = 0;
 
-    if (g_panel.update_pill_rc.right > g_panel.update_pill_rc.left &&
-        PtInD2DRect(g_panel.update_pill_rc, dip_x, dip_y)) {
-        *out_header_btn = 4;
-        return;
-    }
     if (PtInD2DRect(g_panel.refresh_btn_rc, dip_x, dip_y)) {
         *out_header_btn = 1;
         return;
@@ -2126,8 +2075,6 @@ static LRESULT CALLBACK PanelWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) 
                 };
                 ClientToScreen(hwnd, &pt);
                 ActionShowContextMenu(pt.x, pt.y, -1, MENU_MODE_PANEL_GENERAL);
-            } else if (btn == 4) {
-                ActionShowAboutDialog();
             } else if (card >= 0) {
                 const UiState &st = GetState();
                 if (static_cast<size_t>(card) < st.device_count) {
@@ -2257,7 +2204,7 @@ static void RandomizeScanAnimVariant() {
 }
 
 bool PanelInit() {
-    static const wchar_t *kPanelClass = L"OctansFlyoutWnd";
+    static const wchar_t *kPanelClass = L"VoltPerchFlyoutWnd";
     HINSTANCE hinst = GetModuleHandleW(nullptr);
 
     WNDCLASSEXW wc = {};
@@ -2274,7 +2221,7 @@ bool PanelInit() {
     g_panel.hwnd = CreateWindowExW(
         WS_EX_TOOLWINDOW | WS_EX_TOPMOST,
         kPanelClass,
-        L"Octans",
+        L"VoltPerch",
         WS_POPUP,
         0, 0, 342, 338,
         nullptr,
@@ -2627,21 +2574,6 @@ void PanelOnThemeChanged(bool is_dark) {
     }
 }
 
-void PanelOnUpdateStateChanged() {
-    float prev_w = g_panel.logical_w;
-    float prev_h = g_panel.logical_h;
-    ComputeLayoutMetrics();
-    if (PanelIsVisible()) {
-        if ((fabsf(prev_w - g_panel.logical_w) > 0.5f || fabsf(prev_h - g_panel.logical_h) > 0.5f) &&
-            g_panel.has_anchor) {
-            ComputeTargetPosition(g_panel.anchor_x, g_panel.anchor_y);
-            ApplyWindowBoundsAtomic();
-            StartAnimTimer();
-            return;
-        }
-        RenderPanel();
-    }
-}
 
 void PanelTriggerRefreshSpin(bool manual) {
     if (manual) g_panel.startup_dock = false;

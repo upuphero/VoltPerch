@@ -229,7 +229,7 @@ static HICON RenderTrayIcon(
                 float logo_r = (s <= 1.0f)
                     ? (sz * LerpF(0.38f, 0.48f, s01))
                     : (sz * LerpF(0.48f, 0.50f, s_extra));
-                DrawOctansLogo(
+                DrawVoltPerchLogo(
                     g_tray.d2d_factory.Get(),
                     rt.Get(),
                     cx, cy,
@@ -298,7 +298,7 @@ static HICON RenderTrayIcon(
             } else if (style == TRAY_STYLE_QUASAR && g_tray.dwrite_factory) {
                 /* =====================================================================
                  * SCHEME 4 (Quasar): Refined hollow device outline + hero 1:1
-                 * Anthropic Serif digits breaking cleanly with transparent knockout.
+                 * Segoe UI digits breaking cleanly with transparent knockout.
                  * ===================================================================== */
                 bool muted_dev = IsDeviceMuted(*dev);
                 D2D1_COLOR_F line_col = tb_dark
@@ -359,7 +359,7 @@ static HICON RenderTrayIcon(
                 if (dev->power_state == OCTANS_PWR_OFFLINE || dev->battery_percent < 0) {
                     wcscpy(num_buf, L"--");
                 } else {
-                    _snwprintf(num_buf, 7, L"%d", static_cast<int>(dev->battery_percent));
+                    _snwprintf(num_buf, 7, dev->is_estimated ? L"~%d" : L"%d", static_cast<int>(dev->battery_percent));
                 }
                 UINT32 nlen = static_cast<UINT32>(wcslen(num_buf));
 
@@ -518,7 +518,7 @@ static HICON RenderTrayIcon(
             } else if (style == TRAY_STYLE_PULSAR && g_tray.dwrite_factory) {
                 /* =====================================================================
                  * SCHEME 3 (Pulsar): Clean stacked 1:1 top device icon + 1:1 bottom
-                 * Anthropic Serif battery percentage (no horizontal stretching, generous
+                 * Segoe UI battery percentage (no horizontal stretching, generous
                  * bottom clearance so curved digit bottoms never clip on taskbar).
                  * ===================================================================== */
                 bool muted_dev = IsDeviceMuted(*dev);
@@ -613,7 +613,7 @@ static HICON RenderTrayIcon(
                 if (dev->power_state == OCTANS_PWR_OFFLINE || dev->battery_percent < 0) {
                     wcscpy(num_buf, L"--");
                 } else {
-                    _snwprintf(num_buf, 7, L"%d", static_cast<int>(dev->battery_percent));
+                    _snwprintf(num_buf, 7, dev->is_estimated ? L"~%d" : L"%d", static_cast<int>(dev->battery_percent));
                 }
                 UINT32 nlen = static_cast<UINT32>(wcslen(num_buf));
 
@@ -899,12 +899,12 @@ static void FormatSingleDeviceLine(const octans_device_view_t &d, wchar_t *line,
         // #224: a controller may report charging without a numeric reading.
         const wchar_t *status = Tr(d.power_state == OCTANS_PWR_CHARGING ? STR_PWR_CHARGING : STR_PWR_SLEEPING);
         if (d.battery_percent >= 0) {
-            _snwprintf(line, cap - 1, L"%ls%ls: %d%% (%ls)", nl, nm, static_cast<int>(d.battery_percent), status);
+            _snwprintf(line, cap - 1, L"%ls%ls: %ls%d%% (%ls)", nl, nm, d.is_estimated ? L"~" : L"", static_cast<int>(d.battery_percent), status);
         } else {
             _snwprintf(line, cap - 1, L"%ls%ls: %ls", nl, nm, status);
         }
     } else if (d.battery_percent >= 0) {
-        _snwprintf(line, cap - 1, L"%ls%ls: %d%%", nl, nm, static_cast<int>(d.battery_percent));
+        _snwprintf(line, cap - 1, L"%ls%ls: %ls%d%%", nl, nm, d.is_estimated ? L"~" : L"", static_cast<int>(d.battery_percent));
     } else if (d.power_state == OCTANS_PWR_UNKNOWN) {
         _snwprintf(line, cap - 1, L"%ls%ls: %ls", nl, nm, Tr(STR_PWR_UNKNOWN_LEVEL));
     } else {
@@ -1058,7 +1058,7 @@ static void UpsertTraySlot(
     GUID guid = MakeSlotGuid(static_cast<uint8_t>(slot_index));
 
     bool icon_dirty = EnsureTraySlotIcon(slot_index, device_id, dev, style, tray_scale, icon_px, tb_dark) || force_icon_push;
-    const wchar_t *safe_tip = tooltip ? tooltip : L"Octans";
+    const wchar_t *safe_tip = tooltip ? tooltip : L"VoltPerch";
     bool tip_dirty = (!slot.active || wcscmp(slot.last_tip, safe_tip) != 0);
 
     if (!icon_dirty && !tip_dirty) {
@@ -1192,7 +1192,7 @@ bool TrayInit(HWND host_hwnd) {
     int icon_px = GetTrayIconPx(dpi);
     bool tb_dark = DetectTaskbarDarkMode();
     /* Initialize Slot 0 immediately so our primary taskbar slot stays stable from launch! */
-    UpsertTraySlot(0, nullptr, nullptr, L"Octans", st.tray_style, st.tray_scale, icon_px, tb_dark);
+    UpsertTraySlot(0, nullptr, nullptr, L"VoltPerch", st.tray_style, st.tray_scale, icon_px, tb_dark);
     UpdateTrayInitRetry(!g_tray.slots[0].active);
     return g_tray.slots[0].active;
 }

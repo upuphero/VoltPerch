@@ -1,0 +1,16 @@
+name: Prepare release files
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Type v0.1.0 to prepare artifacts without publishing'
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  prepare:
+    if: inputs.version == 'v0.1.0' && github.ref == 'refs/heads/main'
+    uses: ./.github/workflows/build.yml

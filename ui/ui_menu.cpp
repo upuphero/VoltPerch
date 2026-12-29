@@ -5,7 +5,6 @@
 #include "ui_fonts.h"
 #include "ui_panel.h"
 #include "ui_settings_dlg.h"
-#include "ui_feedback_dlg.h"
 #include <stdio.h>
 
 namespace octans_ui {
@@ -1030,7 +1029,7 @@ static void RenderMenuToDC(MenuState &m, HDC target_dc) {
                 rt->DrawText(style_hdr, static_cast<UINT32>(wcslen(style_hdr)), m.fmt_small.Get(),
                              MakeRect(lbl_l, m.style_label_y, lbl_r, m.style_label_y + 18.0f), b.Get());
 
-                static const wchar_t *kStyleNames[4] = { L"Octans", L"Nebula", L"Pulsar", L"Quasar" };
+                static const wchar_t *kStyleNames[4] = { L"Current", L"Nebula", L"Pulsar", L"Quasar" };
                 DrawFourSegments(rt, b.Get(), m.fmt_seg.Get(), pal, dk, tb, m.seg_pos,
                                  m.rc_seg_wrap, m.rc_seg, kStyleNames);
 
@@ -1139,7 +1138,7 @@ static void RenderMenuToDC(MenuState &m, HDC target_dc) {
 
                 draw_div(m.div4_y, true);
 
-                /* 8. About Octans (version, author, manual update check) */
+                /* 8. About Octans (offline attribution) */
                 draw_row_bg(m.rc_about, HIT_ABOUT);
                 {
                     float icx = m.rc_about.left + 16.0f;
@@ -1153,12 +1152,6 @@ static void RenderMenuToDC(MenuState &m, HDC target_dc) {
                 const wchar_t *ab_lbl = Tr(STR_ABOUT_OCTANS);
                 rt->DrawText(ab_lbl, static_cast<UINT32>(wcslen(ab_lbl)), m.fmt_item.Get(),
                              MakeRect(m.rc_about.left + 32.0f, m.rc_about.top, m.rc_about.right - 56.0f, m.rc_about.bottom), b.Get());
-                if (st.auto_check_updates && st.update_available) {
-                    b->SetColor(accent);
-                    const wchar_t *nv_lbl = Tr(STR_NEW_VERSION_BADGE);
-                    rt->DrawText(nv_lbl, static_cast<UINT32>(wcslen(nv_lbl)), m.fmt_right.Get(),
-                                 MakeRect(m.rc_about.right - 56.0f, m.rc_about.top, m.rc_about.right - 10.0f, m.rc_about.bottom), b.Get());
-                }
 
                 /* 9. Quit Octans */
                 draw_row_bg(m.rc_quit, HIT_QUIT, true);
@@ -1613,7 +1606,6 @@ static LRESULT CALLBACK AppleMenuProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
                             if (PanelIsVisible()) {
                                 PanelHide();
                             }
-                            ShowPendingSettingsPage();
                             break;
                         }
                         if (!m->done) {
@@ -1763,7 +1755,7 @@ static LRESULT CALLBACK AppleMenuProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
 void ShowApplePopoverMenu(HWND owner, int screen_x, int screen_y, int device_index, MenuMode mode) {
     const bool from_taskbar = mode == MENU_MODE_TASKBAR;
     if (from_taskbar) mode = MENU_MODE_TRAY;
-    static const wchar_t *kMenuClass = L"OctansAppleMenuWnd";
+    static const wchar_t *kMenuClass = L"VoltPerchAppleMenuWnd";
     static bool registered = false;
     HINSTANCE hinst = GetModuleHandleW(nullptr);
     if (!registered) {
@@ -1836,7 +1828,7 @@ void ShowApplePopoverMenu(HWND owner, int screen_x, int screen_y, int device_ind
     HWND hwnd = CreateWindowExW(
         WS_EX_TOPMOST | WS_EX_TOOLWINDOW,
         kMenuClass,
-        L"OctansMenu",
+        L"VoltPerchMenu",
         WS_POPUP | WS_CLIPCHILDREN,
         x, y, px_w, px_h,
         owner,

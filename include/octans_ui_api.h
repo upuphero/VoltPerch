@@ -11,7 +11,7 @@ extern "C" {
 
 /**
  * @file octans_ui_api.h
- * @brief Stable C ABI contract between Octans C11 backend (core/engine) and Route A UI.
+ * @brief Stable C ABI contract between the VoltPerch worker and UI.
  *
  * Threading & Ownership Rules:
  * - All strings inside octans_device_view_t are NUL-terminated fixed buffers owned by value.
@@ -76,7 +76,7 @@ typedef struct octans_device_view {
     int8_t battery_percent;            /**< 0..100, or -1 if unknown/unavailable. */
     uint16_t voltage_mv;               /**< Millivolts, or 0 if unavailable. */
     int8_t signal_percent;             /**< 0..100 RF signal quality, or -1 if unavailable. */
-    uint8_t is_low_battery;            /**< 1 if battery_percent >= 0 && <= 10, else 0. */
+    uint8_t is_low_battery;            /**< 1 if battery_percent >= 0 && <= 20, else 0. */
     uint8_t is_estimated;              /**< 1 if estimated from voltage curve or coarse step. */
     uint64_t updated_ms;               /**< GetTickCount64() timestamp of last valid sample. */
     int8_t battery_left;               /**< Left earbud percent, -1 when not reported. */
@@ -85,24 +85,9 @@ typedef struct octans_device_view {
     uint8_t battery_parts;             /**< 1 when the component levels above are populated. */
     uint8_t startup_preview;           /**< 0 = committed, otherwise OCTANS_PREVIEW_*. */
     uint8_t cached_reading;           /**< Repeated sample, not a fresh battery event. */
-    uint8_t query_selectable;         /**< Independently routable vendor HID polling. */
+    uint8_t charging_parts;           /**< Bits 0, 1, 2 indicate left, right and case charging. */
     uint8_t source_removed;           /**< All known routes gone, even if the panel retains a sleeping card. */
 } octans_device_view_t;
-
-#define OCTANS_DIAG_AGENT_PROBE 2
-#define OCTANS_AGENT_PROBE_HEADER "Octans probe --redact v1"
-/* Upper bound for 128 interfaces x 3 report types x 64 value + button caps. */
-#define OCTANS_AGENT_REPORT_CAP (6u * 1024u * 1024u)
-
-/** One read-only diagnostic request queued by a UI window. */
-typedef struct octans_diag_request {
-    uint32_t struct_size;
-    wchar_t brand_hint[48];
-    wchar_t model_hint[64];
-    uint8_t conn_hint;   /**< 0 unknown, 1 2.4G, 2 Bluetooth, 3 Wired. */
-    uint8_t kind;        /**< 0 device adaptation, 1 bug report, 2 full redacted local probe. */
-    uint8_t reserved[2];
-} octans_diag_request_t;
 
 /** Callbacks provided by the backend for UI-initiated actions. */
 typedef struct octans_backend_ops {
@@ -112,8 +97,6 @@ typedef struct octans_backend_ops {
     int (*set_autostart)(void *ctx, int enabled);
     int (*get_autostart)(void *ctx);
     void (*request_quit)(void *ctx);
-    /** Non-blocking: returns 0 when queued, -1 when another diagnostic is running. */
-    int (*request_diagnostics)(void *ctx, const octans_diag_request_t *req);
 } octans_backend_ops_t;
 
 /** Initialize UI subsystem and tray integration. Returns 0 on success, non-zero on error. */
@@ -138,9 +121,6 @@ void octans_ui_hide_panel(void);
 /** Notify UI when system light/dark theme changes (1 = dark, 0 = light). */
 void octans_ui_on_theme_changed(int is_dark_mode);
 
-/** Backend worker calls this with a finished UTF-8 diagnostic report.
- *  status is 0 on success and negative on failure. The UI copies the report. */
-void octans_ui_on_diagnostics_ready(int status, const char *utf8_report, size_t len);
 
 #ifdef __cplusplus
 }

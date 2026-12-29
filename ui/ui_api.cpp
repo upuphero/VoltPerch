@@ -8,11 +8,6 @@
 #include "ui_menu.h"
 #include "ui_rename_dlg.h"
 #include "ui_about_dlg.h"
-#include "ui_feedback_dlg.h"
-#include "ui_agent_dlg.h"
-#include "ui_diagnostics.h"
-#include "octans_capture.h"
-#include "ui_updater.h"
 #include "octans_version.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -24,22 +19,12 @@ static UINT g_msg_taskbar_created = 0;
 static constexpr UINT_PTR TIMER_SCAN_SETTLE      = 2;
 static constexpr UINT_PTR TIMER_SCAN_DONE_FADE   = 3;
 static constexpr UINT_PTR TIMER_IDLE_TRIM        = 4;
-static constexpr UINT_PTR TIMER_AUTO_UPDATE_BOOT = 5;
-static constexpr UINT_PTR TIMER_AUTO_UPDATE_POLL  = 6;
 static constexpr UINT_PTR TIMER_SCAN_WATCHDOG     = 7;
 static constexpr UINT_PTR TIMER_TASKBAR_REFRESH   = 8;
-static constexpr UINT_PTR TIMER_DIAG_SETTLE       = 9;
-static constexpr uint64_t kAutoUpdateIntervalSec = 86400ULL;
 static octans_device_view_t g_deferred_devices[OCTANS_SNAPSHOT_CAP] = {};
 static size_t g_deferred_count = 0;
 static bool g_has_deferred = false;
 
-static UpdateInfo g_cached_update = {};
-static UpdateInfo g_bg_update_result = {};
-static bool g_bg_update_ok = false;
-static SRWLOCK g_bg_update_lock = SRWLOCK_INIT;
-static HANDLE g_bg_update_thread = nullptr;
-static volatile LONG g_bg_cancel = 0;
 
 struct PendingTaskbarMenu {
     int x = 0;
@@ -89,13 +74,13 @@ static void GetUiIniPath(wchar_t out_dir[MAX_PATH], wchar_t out_ini[MAX_PATH]) {
     wchar_t appdata[MAX_PATH] = {};
     DWORD n = GetEnvironmentVariableW(L"APPDATA", appdata, MAX_PATH);
     if (n > 0 && n < MAX_PATH - 32) {
-        _snwprintf(out_dir, MAX_PATH - 1, L"%ls\\Octans", appdata);
+        _snwprintf(out_dir, MAX_PATH - 1, L"%ls\\VoltPerch", appdata);
         out_dir[MAX_PATH - 1] = L'\0';
-        _snwprintf(out_ini, MAX_PATH - 1, L"%ls\\Octans\\config.ini", appdata);
+        _snwprintf(out_ini, MAX_PATH - 1, L"%ls\\VoltPerch\\config.ini", appdata);
         out_ini[MAX_PATH - 1] = L'\0';
     } else {
         out_dir[0] = L'\0';
-        wcscpy(out_ini, L"octans.ini");
+        wcscpy(out_ini, L"voltperch.ini");
     }
 }
 
@@ -262,7 +247,7 @@ static void LoadUiConfig() {
     GetUiIniPath(dir, ini);
 
     LoadDeviceDisplays(ini);
-    int poll_interval_seconds = static_cast<int>(GetPrivateProfileIntW(L"General", L"PollIntervalSeconds", 15, ini));
+    int poll_interval_seconds = static_cast<int>(GetPrivateProfileIntW(L"General", L"PollIntervalSeconds", 60, ini));
     if (poll_interval_seconds < 15) poll_interval_seconds = 15;
     if (poll_interval_seconds > 300) poll_interval_seconds = 300;
     g_state.poll_interval_seconds = poll_interval_seconds;
@@ -283,7 +268,6 @@ static void LoadUiConfig() {
     GetPrivateProfileStringW(L"UI", L"PanelPosY", L"0", pos_w, 32, ini);
     g_state.custom_panel_y = _wtoi(pos_w);
 
-    g_state.auto_check_updates = (GetPrivateProfileIntW(L"UI", L"AutoCheckUpdates", 1, ini) != 0);
     g_state.theme_mode = ResolveThemeModeConfig(static_cast<int>(GetPrivateProfileIntW(L"UI", L"ThemeMode", 0, ini)));
     g_state.is_dark = ResolveEffectiveDarkMode(g_state.theme_mode);
     GetPrivateProfileStringW(L"UI", L"TaskbarDisplay", L"", g_state.taskbar_display, CCHDEVICENAME, ini);
@@ -323,9 +307,6 @@ static void LoadUiConfig() {
     } else {
         g_state.language = DetectSystemLanguage();
     }
-    wchar_t chk_w[32] = {};
-    GetPrivateProfileStringW(L"UI", L"LastUpdateCheckSec", L"0", chk_w, 32, ini);
-    g_state.last_update_check_sec = static_cast<uint64_t>(_wcstoui64(chk_w, nullptr, 10));
 
     wchar_t pins_w[1024] = {};
     GetPrivateProfileStringW(L"UI", L"PinnedIds", L"", pins_w, 1024, ini);
@@ -529,7 +510,6 @@ static void SaveUiConfig() {
     _snwprintf(buf, 31, L"%d", g_state.custom_panel_y);
     WritePrivateProfileStringW(L"UI", L"PanelPosY", buf, ini);
 
-    WritePrivateProfileStringW(L"UI", L"AutoCheckUpdates", g_state.auto_check_updates ? L"1" : L"0", ini);
     _snwprintf(buf, 31, L"%d", static_cast<int>(g_state.theme_mode));
     WritePrivateProfileStringW(L"UI", L"ThemeMode", buf, ini);
     _snwprintf(buf, 31, L"%d", static_cast<int>(g_state.display_mode));
@@ -553,8 +533,6 @@ static void SaveUiConfig() {
     WritePrivateProfileStringW(L"UI", L"CapsuleTransparency", buf, ini);
     WritePrivateProfileStringW(L"UI", L"TaskbarDisplay", g_state.taskbar_display, ini);
     WritePrivateProfileStringW(L"UI", L"Language", GetLanguageCode(g_state.language), ini);
-    _snwprintf(buf, 31, L"%llu", static_cast<unsigned long long>(g_state.last_update_check_sec));
-    WritePrivateProfileStringW(L"UI", L"LastUpdateCheckSec", buf, ini);
 
 
     char pins_u8[1024] = {};
@@ -771,7 +749,8 @@ static void EvaluateLowBatteryAlerts() {
         int thr = GetDeviceAlertThreshold(g_state, d.id);
         auto &delivery = latch->delivery;
         if (!delivery.Active(en, d.power_state == OCTANS_PWR_CHARGING || d.power_state == OCTANS_PWR_FULL,
-                             d.power_state == OCTANS_PWR_DISCHARGING, d.cached_reading != 0,
+                             d.power_state == OCTANS_PWR_DISCHARGING || d.power_state == OCTANS_PWR_UNKNOWN,
+                             d.cached_reading != 0,
                              d.battery_percent, thr + kAlertHysteresisPct)) continue;
         if (alert_uid && delivery.request == alert_uid) ++remaining;
         if (d.battery_percent <= thr && delivery.Ready(now)) trig[trig_n++] = i;
@@ -881,12 +860,6 @@ static void FilterAndStoreDevices(const octans_device_view_t *devices, size_t co
     g_state.device_count = out_n;
 }
 
-void ScheduleDiagnosticCleanup() {
-    ScheduleIdleCleanup(400u);
-    // Reader teardown and deferred system work can fault pages back in after the first trim.
-    if (g_state.initialized && g_state.host_hwnd)
-        SetTimer(g_state.host_hwnd, TIMER_DIAG_SETTLE, 14000u, nullptr);
-}
 
 void ScheduleIdleCleanup(UINT delay_ms) {
     if (g_state.initialized && g_state.host_hwnd)
@@ -910,7 +883,6 @@ static void ReleaseIdleResources(bool settled) {
         HEAP_OPTIMIZE_RESOURCES_INFORMATION info = {HEAP_OPTIMIZE_RESOURCES_CURRENT_VERSION, 0};
         HeapSetInformation(nullptr, HeapOptimizeResources, &info, sizeof(info));
     }
-    SetProcessWorkingSetSizeEx(GetCurrentProcess(), static_cast<SIZE_T>(-1), static_cast<SIZE_T>(-1), 0);
 }
 
 static void CompleteScanTransition() {
@@ -1611,41 +1583,6 @@ void ActionSavePanelPosition(int x, int y) {
     SaveUiConfig();
 }
 
-static DWORD WINAPI BgUpdateWorkerProc(LPVOID param) {
-    (void)param;
-    UpdateInfo info = {};
-    bool ok = CheckForUpdatesSync(&info);
-    if (InterlockedCompareExchange(&g_bg_cancel, 0, 0) == 0 && g_state.host_hwnd) {
-        AcquireSRWLockExclusive(&g_bg_update_lock);
-        g_bg_update_result = info;
-        g_bg_update_ok = ok;
-        ReleaseSRWLockExclusive(&g_bg_update_lock);
-        PostMessageW(g_state.host_hwnd, WM_APP_BG_UPDATE_DONE, 0, 0);
-    }
-    return 0;
-}
-
-static void MaybeStartBackgroundUpdateCheck(bool force = false) {
-    if (!g_state.auto_check_updates || g_state.demo_hooks.on_action != nullptr ||
-        g_state.update_check_running || !g_state.host_hwnd) {
-        return;
-    }
-    uint64_t now_sec = GetCurrentUnixTimeSec();
-    if (!force && g_state.last_update_check_sec > 0 && now_sec >= g_state.last_update_check_sec &&
-        (now_sec - g_state.last_update_check_sec) < kAutoUpdateIntervalSec) {
-        return;
-    }
-    if (g_bg_update_thread) {
-        CloseHandle(g_bg_update_thread);
-        g_bg_update_thread = nullptr;
-    }
-    g_state.update_check_running = true;
-    g_bg_update_thread = CreateThread(nullptr, 65536u, BgUpdateWorkerProc, nullptr, 0, nullptr);
-    if (!g_bg_update_thread) {
-        g_state.update_check_running = false;
-    }
-}
-
 void ActionToggleAutostart() {
     if (!g_state.ops.set_autostart) return;
     int cur = g_state.ops.get_autostart ? g_state.ops.get_autostart(g_state.backend_ctx) : 0;
@@ -1657,15 +1594,6 @@ void ActionToggleSleepingCapsules() {
     SaveUiConfig();
     TraySyncAll(g_state.devices, g_state.device_count, g_state.pinned_ids, g_state.pinned_count,
                 g_state.tray_style, g_state.tray_scale);
-}
-
-void ActionToggleAutoCheckUpdates() {
-    g_state.auto_check_updates = !g_state.auto_check_updates;
-    SaveUiConfig();
-    PanelOnUpdateStateChanged();
-    if (g_state.auto_check_updates && !g_state.update_available) {
-        MaybeStartBackgroundUpdateCheck(true);
-    }
 }
 
 int DeviceQueryMode(const char *id) {
@@ -1726,7 +1654,6 @@ void ActionSetThemeMode(ThemeMode mode) {
     if (dark != g_state.is_dark) {
         g_state.is_dark = dark;
         PanelOnThemeChanged(dark);
-        AgentOnThemeChanged();
         if (g_state.active_menu_hwnd && IsWindow(g_state.active_menu_hwnd)) {
             BOOL dark_val = dark ? TRUE : FALSE;
             DwmSetWindowAttribute(g_state.active_menu_hwnd, 20, &dark_val, sizeof(dark_val));
@@ -1785,7 +1712,6 @@ void ApplyDisplay(const char *id, const DisplayPrefs &prefs, unsigned fields) {
         g_state.system_dark = DetectSystemDarkMode();
         g_state.is_dark = ResolveEffectiveDarkMode(g_state.theme_mode);
         PanelOnThemeChanged(g_state.is_dark);
-        AgentOnThemeChanged();
         if (g_state.active_menu_hwnd) {
             BOOL dark = DeviceDark(id);
             DwmSetWindowAttribute(g_state.active_menu_hwnd, 20, &dark, sizeof(dark));
@@ -1799,7 +1725,6 @@ void ActionSetLanguage(UiLanguage lang) {
     if (static_cast<uint8_t>(lang) >= UI_LANG_COUNT) lang = UI_LANG_ZH_CN;
     if (g_state.language == lang) return;
     g_state.language = lang;
-    AgentOnThemeChanged();
     SaveUiConfig();
     PanelOnPinnedChanged();
     TraySyncAll(g_state.devices, g_state.device_count, g_state.pinned_ids, g_state.pinned_count, g_state.tray_style, g_state.tray_scale);
@@ -1808,62 +1733,12 @@ void ActionSetLanguage(UiLanguage lang) {
     }
 }
 
-// The backend returns one untagged result at a time. After cancellation
-// discard that result before starting a fresh scan for the new window.
-static DiagnosticHandler pending_handler;
-static bool draining_diagnostic;
-static octans_diag_request_t next_diagnostic;
-
-bool RequestDiagnostic(const octans_diag_request_t &req, DiagnosticHandler handler) {
-    auto &st = GetState();
-    if (pending_handler || !handler || !st.ops.request_diagnostics) return false;
-    pending_handler = handler;
-    if (draining_diagnostic) {
-        next_diagnostic = req;
-        return true;
-    }
-    if (st.ops.request_diagnostics(st.backend_ctx, &req) == 0) return true;
-    pending_handler = nullptr;
-    return false;
-}
-
-void DiscardDiagnostic(DiagnosticHandler handler) {
-    if (pending_handler != handler) return;
-    pending_handler = nullptr;
-    draining_diagnostic = true;
-    next_diagnostic = {};
-}
-
-static void DeliverDiagnostic(int status, const char *report, size_t len) {
-    if (status == OCTANS_DIAG_SHOW) {
-        OpenDiagnostics(nullptr, {}, nullptr);
-        return;
-    }
-    auto handler = pending_handler;
-    pending_handler = nullptr;
-    if (draining_diagnostic) {
-        draining_diagnostic = false;
-        auto req = next_diagnostic;
-        next_diagnostic = {};
-        if (handler && !RequestDiagnostic(req, handler)) handler(-1, nullptr, 0);
-    } else if (handler) handler(status, report, len);
-}
-
-void ActionShowFeedbackWindow(HMONITOR monitor) {
-    ShowFeedbackWindow(monitor);
-}
-
 void ActionShowAboutDialog() {
     HWND owner = PanelIsVisible() ? PanelGetHwnd() : g_state.host_hwnd;
     g_state.modal_open = true;
-    const UpdateInfo *prefetched = (g_state.update_available && g_cached_update.has_update) ? &g_cached_update : nullptr;
-    bool should_quit = ShowAboutDialog(owner, g_state.is_dark, prefetched);
+    ShowAboutDialog(owner);
     g_state.modal_open = false;
 
-    if (should_quit) {
-        ActionRequestQuit();
-        return;
-    }
     if (PanelIsVisible()) {
         SetForegroundWindow(PanelGetHwnd());
     }
@@ -2025,18 +1900,9 @@ static LRESULT CALLBACK HostWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                 }
                 return 0;
             }
-            if (wp == TIMER_IDLE_TRIM || wp == TIMER_DIAG_SETTLE) {
+            if (wp == TIMER_IDLE_TRIM) {
                 KillTimer(hwnd, wp);
-                ReleaseIdleResources(wp == TIMER_DIAG_SETTLE);
-                return 0;
-            }
-            if (wp == TIMER_AUTO_UPDATE_BOOT) {
-                KillTimer(hwnd, TIMER_AUTO_UPDATE_BOOT);
-                MaybeStartBackgroundUpdateCheck();
-                return 0;
-            }
-            if (wp == TIMER_AUTO_UPDATE_POLL) {
-                MaybeStartBackgroundUpdateCheck();
+                ReleaseIdleResources(false);
                 return 0;
             }
             if (wp == TIMER_TASKBAR_REFRESH) {
@@ -2045,38 +1911,6 @@ static LRESULT CALLBACK HostWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             }
             break;
 
-        case WM_APP_BG_UPDATE_DONE: {
-            if (g_bg_update_thread) {
-                CloseHandle(g_bg_update_thread);
-                g_bg_update_thread = nullptr;
-            }
-            g_state.update_check_running = false;
-
-            UpdateInfo info = {};
-            bool ok = false;
-            AcquireSRWLockExclusive(&g_bg_update_lock);
-            info = g_bg_update_result;
-            ok = g_bg_update_ok;
-            ReleaseSRWLockExclusive(&g_bg_update_lock);
-
-            if (ok) {
-                g_state.last_update_check_sec = GetCurrentUnixTimeSec();
-                SaveUiConfig();
-                if (info.has_update && CompareSemver(info.latest_version, OCTANS_VERSION_STR) > 0) {
-                    g_cached_update = info;
-                    g_state.update_available = true;
-                    strncpy(g_state.update_version, info.latest_version, sizeof(g_state.update_version) - 1);
-                    g_state.update_version[sizeof(g_state.update_version) - 1] = '\0';
-                    PanelOnUpdateStateChanged();
-                } else if (g_state.update_available) {
-                    g_state.update_available = false;
-                    g_state.update_version[0] = '\0';
-                    PanelOnUpdateStateChanged();
-                }
-            }
-            if (!PanelIsVisible() && !g_state.modal_open) ScheduleIdleCleanup(800u);
-            return 0;
-        }
 
         case WM_APP_ALERT_CALLBACK: {
             if (!alert_uid || wp != alert_uid) return 0;
@@ -2189,8 +2023,6 @@ static LRESULT CALLBACK HostWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                 bool dark = (wp != 0);
                 g_state.is_dark = dark;
                 PanelOnThemeChanged(dark);
-                FeedbackOnThemeChanged(dark);
-                AgentOnThemeChanged();
             }
             TraySyncAll(g_state.devices, g_state.device_count, g_state.pinned_ids, g_state.pinned_count, g_state.tray_style, g_state.tray_scale);
             return 0;
@@ -2222,12 +2054,6 @@ static LRESULT CALLBACK HostWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             OnTaskbarProbeDone();
             return 0;
 
-        case WM_APP_DIAG_READY: {
-            char *report = reinterpret_cast<char *>(lp);
-            DeliverDiagnostic(static_cast<int>(wp), report, report ? strlen(report) : 0);
-            if (report) HeapFree(GetProcessHeap(), 0, report);
-            return 0;
-        }
 
         case WM_SETTINGCHANGE: {
             if (lp && wcscmp(reinterpret_cast<const wchar_t *>(lp), L"ImmersiveColorSet") == 0) {
@@ -2236,7 +2062,6 @@ static LRESULT CALLBACK HostWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                     bool dark = g_state.system_dark;
                     g_state.is_dark = dark;
                     PanelOnThemeChanged(dark);
-                    AgentOnThemeChanged();
                 }
             } else if (wp != SPI_SETWORKAREA || !IsTaskbarBatteryActive()) {
                 return 0;
@@ -2296,13 +2121,6 @@ extern "C" int octans_ui_init_with_background_refresh(const octans_backend_ops_t
     st.has_custom_panel_pos = false;
     st.custom_panel_x = 0;
     st.custom_panel_y = 0;
-    st.auto_check_updates = true;
-    st.last_update_check_sec = 0;
-    st.update_available = false;
-    st.update_check_running = false;
-    st.update_version[0] = '\0';
-    g_cached_update = {};
-    InterlockedExchange(&g_bg_cancel, 0);
     st.device_count = 0;
     st.pinned_count = 0;
     for (size_t i = 0; i < MAX_DEVICES; ++i) st.pinned_ids[i][0] = '\0';
@@ -2319,14 +2137,10 @@ extern "C" int octans_ui_init_with_background_refresh(const octans_backend_ops_t
     st.last_inactive_hide_ms = 0;
     g_has_deferred = false;
     LoadUiConfig();
-    if (st.ops.request_diagnostics && st.ops.request_quit && !st.ops.request_refresh) {
-        st.initialized = true;
-        return OpenDiagnostics(nullptr, {}, nullptr) ? 0 : -1;
-    }
 
     g_msg_taskbar_created = RegisterWindowMessageW(L"TaskbarCreated");
 
-    static const wchar_t *kHostClass = L"OctansUiHostWnd";
+    static const wchar_t *kHostClass = L"VoltPerchUiHostWnd";
     HINSTANCE hinst = GetModuleHandleW(nullptr);
     WNDCLASSEXW wc = {};
     wc.cbSize = sizeof(wc);
@@ -2339,7 +2153,7 @@ extern "C" int octans_ui_init_with_background_refresh(const octans_backend_ops_t
     st.host_hwnd = CreateWindowExW(
         0,
         kHostClass,
-        L"OctansHost",
+        L"VoltPerchHost",
         WS_OVERLAPPED,
         0, 0, 0, 0,
         nullptr,
@@ -2370,8 +2184,6 @@ extern "C" int octans_ui_init_with_background_refresh(const octans_backend_ops_t
     TrayInit(st.host_hwnd);
     if (st.demo_hooks.on_action == nullptr) {
         SetTimer(st.host_hwnd, TIMER_SCAN_WATCHDOG, 20000u, nullptr);
-        SetTimer(st.host_hwnd, TIMER_AUTO_UPDATE_BOOT, 30000u, nullptr);
-        SetTimer(st.host_hwnd, TIMER_AUTO_UPDATE_POLL, 21600000u, nullptr);
     }
     st.initialized = true;
     return 0;
@@ -2383,30 +2195,10 @@ extern "C" void octans_ui_shutdown(void) {
     if (!st.initialized) return;
     st.initialized = false;
 
-    InterlockedExchange(&g_bg_cancel, 1);
     if (st.host_hwnd) {
         KillTimer(st.host_hwnd, TIMER_IDLE_TRIM);
-        KillTimer(st.host_hwnd, TIMER_DIAG_SETTLE);
-        KillTimer(st.host_hwnd, TIMER_AUTO_UPDATE_BOOT);
-        KillTimer(st.host_hwnd, TIMER_AUTO_UPDATE_POLL);
         KillTimer(st.host_hwnd, TIMER_TASKBAR_REFRESH);
     }
-    if (g_bg_update_thread) {
-        WaitForSingleObject(g_bg_update_thread, 200u);
-        CloseHandle(g_bg_update_thread);
-        g_bg_update_thread = nullptr;
-    }
-
-    CancelDiagnostics(nullptr);
-    AgentShutdown();
-    pending_handler = nullptr;
-    draining_diagnostic = false;
-    next_diagnostic = {};
-    MSG msg;
-    while (PeekMessageW(&msg, st.host_hwnd, WM_APP_DIAG_READY, WM_APP_DIAG_READY, PM_REMOVE)) {
-        if (msg.lParam) HeapFree(GetProcessHeap(), 0, reinterpret_cast<void *>(msg.lParam));
-    }
-    FeedbackShutdown();
     EndAlert();
     TrayShutdown();
     PanelShutdown();
@@ -2479,34 +2271,6 @@ extern "C" void octans_ui_hide_panel(void) {
     }
 }
 
-extern "C" void octans_ui_on_diagnostics_ready(int status, const char *utf8_report, size_t len) {
-    using namespace octans_ui;
-    UiState &st = GetState();
-    if (!st.initialized || !st.host_hwnd) return;
-    if (len >= OCTANS_AGENT_REPORT_CAP) {
-        status = -1;
-        len = 0;
-    }
-    char *copy = (char *)HeapAlloc(GetProcessHeap(), 0, len + 1u);
-    if (!copy || !utf8_report) {
-        status = -1;
-        len = 0;
-    }
-    if (len) memcpy(copy, utf8_report, len);
-    if (copy) copy[len] = '\0';
-
-    if (GetCurrentThreadId() == st.ui_thread_id) {
-        DeliverDiagnostic(status, copy, len);
-        if (copy) HeapFree(GetProcessHeap(), 0, copy);
-    } else {
-        if (!PostMessageW(st.host_hwnd, WM_APP_DIAG_READY,
-                          static_cast<WPARAM>(status), reinterpret_cast<LPARAM>(copy))) {
-            if (copy) HeapFree(GetProcessHeap(), 0, copy);
-            // A full posted-message queue must not permanently block both windows.
-            SendNotifyMessageW(st.host_hwnd, WM_APP_DIAG_READY, static_cast<WPARAM>(-1), 0);
-        }
-    }
-}
 
 extern "C" void octans_ui_on_theme_changed(int is_dark_mode) {
     using namespace octans_ui;
@@ -2517,8 +2281,6 @@ extern "C" void octans_ui_on_theme_changed(int is_dark_mode) {
         if (st.theme_mode == THEME_MODE_SYSTEM) {
             st.is_dark = (is_dark_mode != 0);
             PanelOnThemeChanged(st.is_dark);
-            FeedbackOnThemeChanged(st.is_dark);
-            AgentOnThemeChanged();
         }
         TraySyncAll(st.devices, st.device_count, st.pinned_ids, st.pinned_count, st.tray_style, st.tray_scale);
     } else if (st.host_hwnd) {

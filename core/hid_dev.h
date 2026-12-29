@@ -32,23 +32,11 @@ typedef struct octans_hid_dev {
     uint16_t input_len;
     uint16_t output_len;
     uint16_t feature_len;
-#ifdef OCTANS_DIAG_OBSERVER
-    uint16_t observed_iface; /* One-based enumeration index within this poll. */
-#endif
     int can_write;
     int can_read;
     int last_error;
 } octans_hid_dev_t;
 
-#ifdef OCTANS_DIAG_OBSERVER
-struct octans_hid_info;
-typedef void (*octans_hid_read_observer_fn)(const struct octans_hid_info *info, const char *method,
-                                           int rid, const uint8_t *data, int count, int error);
-/* Only the calling thread's reads are reported, excluding separate diagnostic handles. */
-void octans_hid_observe_reads(const struct octans_hid_info *ifaces, size_t count,
-                              octans_hid_read_observer_fn emit);
-void octans_hid_observe_bind(octans_hid_dev_t *dev, const wchar_t *path);
-#endif
 
 /**
  * Open a HID interface.
@@ -57,9 +45,6 @@ void octans_hid_observe_bind(octans_hid_dev_t *dev, const wchar_t *path);
  * Returns 0 on success (control handle open), -1 on failure.
  */
 int octans_hid_open(const wchar_t *path, int want_write, int want_read, octans_hid_dev_t *out);
-
-/** Best-effort, per read handle. On failure keep the Windows default. */
-void octans_hid_set_input_buffers(octans_hid_dev_t *dev, unsigned count);
 
 /** Close all handles, cancel any pending I/O, and free preparsed data. */
 void octans_hid_close(octans_hid_dev_t *dev);
@@ -70,9 +55,6 @@ int octans_hid_get_feature(octans_hid_dev_t *dev, uint8_t report_id, uint8_t *bu
 /* IOCTL_HID_GET_FEATURE with the device's query as both input and output. */
 int octans_hid_query_feature(octans_hid_dev_t *dev, uint8_t *query, size_t len, uint32_t timeout_ms);
 
-/** Read Input report via HidD_GetInputReport (sets buf[0] = report_id). Returns bytes read or -1. */
-int octans_hid_get_input_report(octans_hid_dev_t *dev, uint8_t report_id, uint8_t *buf, size_t len);
-
 /** Send Feature report (buf[0] = report_id). Returns 0 on success or -1. */
 int octans_hid_set_feature(octans_hid_dev_t *dev, const uint8_t *buf, size_t len);
 
@@ -81,9 +63,6 @@ int octans_hid_set_output_timed(octans_hid_dev_t *dev, const uint8_t *buf, size_
 
 /** Send Output report via HidD_SetOutputReport (fallback WriteFile). Returns 0 or -1. */
 int octans_hid_write_output(octans_hid_dev_t *dev, const uint8_t *buf, size_t len);
-
-/** Send Output report via WriteFile first (fallback HidD_SetOutputReport). Returns 0 or -1. */
-int octans_hid_write_output_intr(octans_hid_dev_t *dev, const uint8_t *buf, size_t len);
 
 /** Send an Output report with overlapped WriteFile only. Returns 0 or -1. */
 int octans_hid_write_output_intr_only(octans_hid_dev_t *dev, const uint8_t *buf, size_t len);

@@ -27,6 +27,7 @@ struct BatteryCapsule {
     CapsuleInk ink = {};
     HICON source = nullptr;
     HICON icon = nullptr;
+    bool estimated = false;
     int percent = -1;
     bool is_logo = false;
     bool automatic = false;
@@ -706,7 +707,7 @@ static DWORD WINAPI TaskbarProbeThreadProc(LPVOID ctx) {
             }
             if (!measured && scan.classic_list && !scan.xaml_bridge) {
                 if (!oleacc_mod) {
-                    oleacc_mod = LoadLibraryW(L"oleacc.dll");
+                    oleacc_mod = LoadLibraryExW(L"oleacc.dll", NULL, LOAD_LIBRARY_SEARCH_SYSTEM32);
                     if (oleacc_mod) {
                         acc_fn = reinterpret_cast<AccessibleObjectFromWindowFn>(
                             GetProcAddress(oleacc_mod, "AccessibleObjectFromWindow"));
@@ -907,7 +908,7 @@ static void HideCapsuleTooltip(TaskbarWidget &widget) {
 
 static bool EnsureTooltipWindow(TaskbarWidget &widget) {
     if (widget.tip_window) return true;
-    static const wchar_t *kTipClass = L"OctansTaskbarTip";
+    static const wchar_t *kTipClass = L"VoltPerchTaskbarTip";
     static bool registered = false;
     HINSTANCE instance = GetModuleHandleW(nullptr);
     if (!registered) {
@@ -934,7 +935,7 @@ static void ShowCapsuleTooltip(TaskbarWidget &widget, int idx) {
         return;
     }
     const wchar_t *tip_txt = widget.items[idx].tooltip;
-    if (!tip_txt[0]) tip_txt = L"Octans";
+    if (!tip_txt[0]) tip_txt = L"VoltPerch";
     if (!EnsureRenderResources(widget, true) || !widget.tip_fmt || !EnsureTooltipWindow(widget)) return;
 
     UINT dpi = widget.dpi >= 72 ? widget.dpi : 96;
@@ -1391,7 +1392,7 @@ static bool DrawWidget(TaskbarWidget &widget, const RECT &bounds, int icon_px,
             }
             if (!item.is_logo && item.prefs.capsule_numbers) {
                 wchar_t value[12] = L"--";
-                if (item.percent >= 0) _snwprintf(value, ARRAYSIZE(value) - 1, L"%d%%", item.percent);
+                if (item.percent >= 0) _snwprintf(value, ARRAYSIZE(value) - 1, item.estimated ? L"~%d%%" : L"%d%%", item.percent);
                 brush->SetColor(palette.text_primary);
                 const int gap = GapFor(widget, item);
                 const int offset = GapOffset(vertical, gap);
@@ -2341,7 +2342,7 @@ static bool SyncWidget(TaskbarWidget &widget, const wchar_t *display,
     widget.display[CCHDEVICENAME - 1] = L'\0';
     if (!widget.window) {
         HINSTANCE instance = GetModuleHandleW(nullptr);
-        static const wchar_t *kClass = L"OctansTaskbarBattery";
+        static const wchar_t *kClass = L"VoltPerchTaskbarBattery";
         static bool registered = false;
         if (!registered) {
             WNDCLASSW window_class = {};
@@ -2386,7 +2387,8 @@ static bool SyncWidget(TaskbarWidget &widget, const wchar_t *display,
             percent = device.power_state == OCTANS_PWR_OFFLINE ? -1 : device.battery_percent;
             dev_id = device.id;
         }
-        if (item.is_logo != is_logo || item.percent != percent || item.automatic != items[i].automatic) {
+        const bool estimated = !is_logo && items[i].device->is_estimated;
+        if (item.estimated != estimated || item.is_logo != is_logo || item.percent != percent || item.automatic != items[i].automatic) {
             changed = true;
             item.rendered_px = 0;
         }
@@ -2431,11 +2433,12 @@ static bool SyncWidget(TaskbarWidget &widget, const wchar_t *display,
         if (old.capsule_gap != p.capsule_gap && p.capsule_numbers && !is_logo) changed = true;
         item.prefs = p;
         item.is_logo = is_logo;
+        item.estimated = estimated;
         item.percent = percent;
         strncpy(item.device_id, dev_id, sizeof(item.device_id) - 1);
         item.device_id[sizeof(item.device_id) - 1] = '\0';
 
-        const wchar_t *new_tip = (items[i].tooltip && items[i].tooltip[0]) ? items[i].tooltip : L"Octans";
+        const wchar_t *new_tip = (items[i].tooltip && items[i].tooltip[0]) ? items[i].tooltip : L"VoltPerch";
         if (wcscmp(item.tooltip, new_tip) != 0) {
             wcsncpy(item.tooltip, new_tip, ARRAYSIZE(item.tooltip) - 1);
             item.tooltip[ARRAYSIZE(item.tooltip) - 1] = L'\0';

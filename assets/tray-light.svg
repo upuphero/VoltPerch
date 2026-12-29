@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="VoltPerch">
+  <rect x="23" y="2" width="18" height="9" rx="3" fill="#0F172A"/>
+  <rect x="10" y="9" width="44" height="53" rx="11" fill="#0F172A"/>
+  <path d="M35 14 18 39H30L26 57 47 29H34L40 14Z" fill="#F8FAFC"/>
+
+</svg>

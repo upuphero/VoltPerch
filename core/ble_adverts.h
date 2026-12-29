@@ -27,7 +27,7 @@ typedef struct octans_ble_apple_adv {
     uint64_t tick_ms;    /**< GetTickCount64() when it was received. */
     int16_t rssi;        /**< RawSignalStrengthInDBm. */
     uint16_t model;      /**< Apple audio product id, 0x20xx. */
-    uint8_t single;      /**< 1 = single-battery model (AirPods Max / Beats over-ear). */
+    uint8_t single;      /**< 1 = single-battery model (AirPods Max). */
     uint8_t left_broadcasts; /**< 1 = the low nibble of byte 6 belongs to the left bud. */
     int8_t left;         /**< 0/10/.../100, or -1 when unknown/not broadcast. */
     int8_t right;        /**< 0/10/.../100, or -1 when unknown/not broadcast. */
@@ -36,9 +36,6 @@ typedef struct octans_ble_apple_adv {
     uint8_t right_charging;
     uint8_t box_charging;
     uint8_t pad;
-    uint8_t raw[27];       /**< The proximity TLV as received, for diagnostics. */
-    uint8_t raw_len;       /**< Bytes stored in @ref raw. */
-    uint8_t raw_pad[6];
 } octans_ble_apple_adv_t;
 
 /**
@@ -71,13 +68,6 @@ void octans_ble_stop(void);
 
 /** Copy the current advertisement cache, newest entries first. Returns the copied count. */
 size_t octans_ble_snapshot(octans_ble_apple_adv_t *out, size_t max_count);
-
-/** Diagnostic counters: total BLE reports seen / Apple reports decoded. */
-uint32_t octans_ble_total_reports(void);
-uint32_t octans_ble_apple_reports(void);
-
-/** Last watcher start HRESULT, for CLI diagnostics (0 when it never failed). */
-long octans_ble_last_error(void);
 
 #ifdef __cplusplus
 }

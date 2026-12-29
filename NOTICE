@@ -1,0 +1,8 @@
+VoltPerch is an independent fork of Octans, original project by s0ng1v.
+Copyright (C) 2026 s0ng1v. Modified 2026-12-28 by upuphero and contributors.
+https://github.com/s0ng1v/Octans
+v2.1.33 (815731f14d1c066c143f3461650257281a36106d)
+Changes include offline operation, provider selection, device handling, branding,
+packaging, tests and documentation. See CHANGELOG.md and Git history.
+This project is not affiliated with or endorsed by Octans.
+GPL-3.0-only. See LICENSE. No warranty.

@@ -16,15 +16,16 @@ typedef struct octans_bt_battery {
     wchar_t name[64];
     wchar_t instance_id[256]; /**< Full PnP instance id; BTHENUM service nodes exceed 128 chars. */
     char mac[16];             /**< Normalized 12-hex lowercase BT/BLE address if parsed */
-    int8_t battery_percent;   /**< 0..100, or -1 if absent/zero */
+    int8_t battery_percent;   /**< 0..100, or -1 if absent */
     int has_property;
     int is_handsfree;
     int is_connected;         /**< 1=connected, 0=disconnected, -1=unknown */
     int is_ble;               /**< 1 if BTHLE/BTHLEDEVICE node */
     int has_audio_service;    /**< 1 if A2DP/HFP/HSP audio profile UUID seen */
     uint32_t class_of_device; /**< Classic BT 24-bit Class of Device if known */
-    uint64_t rose_address;    /**< Live BudsFeel MK2 with matching RFCOMM service, else 0 */
 } octans_bt_battery_t;
+
+int bt_battery_property(uint32_t type, const uint8_t *value, size_t length);
 
 /** Extract normalized 12-hex Bluetooth MAC address from a Windows PnP instance ID. */
 int octans_bt_extract_mac(const wchar_t *inst_id, char out_mac[16]);
@@ -69,12 +70,6 @@ typedef struct octans_bt_evidence {
     int system_fallback;
 } octans_bt_evidence_t;
 int octans_bt_evidence_live(const octans_bt_evidence_t *evidence);
-/* Verify one diagnostic candidate without repeating the system-wide PnP passes. */
-void octans_bt_verify_candidate(octans_bt_battery_t *item, octans_bt_evidence_t *evidence);
-/* With evidence, NULL target lists metadata only. Never start a lookup for unrelated peers. */
-size_t octans_bt_diagnose(octans_bt_battery_t *out, size_t max_count, octans_bt_evidence_t *evidence,
-                          const char *target);
-
 #ifdef __cplusplus
 }
 #endif

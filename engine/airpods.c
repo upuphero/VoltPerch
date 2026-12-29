@@ -106,58 +106,25 @@ static void clean_name(wchar_t *s) {
 }
 
 static int name_is_apple_audio(const wchar_t *name) {
-    static const wchar_t *const kKw[] = {L"airpods", L"powerbeats", L"beats"};
+    static const wchar_t *const kKw[] = {L"airpods"};
     for (size_t i = 0; i < sizeof(kKw) / sizeof(kKw[0]); ++i) {
         if (find_nocase(name, kKw[i])) return 1;
     }
     return 0;
 }
 
-/* Apple audio product ids live in the 0x20xx range; Beats Pill+ sits at 0x2600. */
-static int pid_is_apple_audio(uint16_t pid) {
-    return (pid & 0xFF00u) == 0x2000u || pid == 0x2600u;
-}
-
-/* Beats models share the Apple vendor id, so the brand line has to come from the product id. */
-static int pid_is_beats(uint16_t pid) {
-    switch (pid) {
-        case 0x2003u: case 0x2005u: case 0x2006u: case 0x2009u: case 0x200Bu:
-        case 0x200Cu: case 0x200Du: case 0x2010u: case 0x2011u: case 0x2012u:
-        case 0x2016u: case 0x2017u: case 0x201Au: case 0x201Du: case 0x2025u:
-        case 0x2026u: case 0x2600u:
-            return 1;
-        default:
-            return 0;
-    }
-}
-
 const wchar_t *octans_apple_model_name(uint16_t pid) {
     switch (pid) {
     case 0x2002u: return L"AirPods (1st gen)";
-    case 0x2003u: return L"Powerbeats 3";
-    case 0x2005u: return L"BeatsX";
-    case 0x2006u: return L"Beats Solo 3";
-    case 0x2009u: return L"Beats Studio 3";
     case 0x200Au: return L"AirPods Max";
-    case 0x200Bu: return L"Powerbeats Pro";
-    case 0x200Cu: return L"Beats Solo Pro";
-    case 0x200Du: return L"Powerbeats 4";
     case 0x200Eu: return L"AirPods Pro";
     case 0x200Fu: return L"AirPods (2nd gen)";
-    case 0x2010u: return L"Beats Flex";
-    case 0x2011u: return L"Beats Studio Buds";
-    case 0x2012u: return L"Beats Fit Pro";
     case 0x2013u: return L"AirPods (3rd gen)";
     case 0x2014u: return L"AirPods Pro 2";
-    case 0x2016u: return L"Beats Studio Buds +";
-    case 0x2017u: return L"Beats Studio Pro";
     case 0x2019u: return L"AirPods 4";
     case 0x201Bu: return L"AirPods 4 (ANC)";
-    case 0x201Du: return L"Powerbeats Pro 2";
     case 0x201Fu: return L"AirPods Max (USB-C)";
     case 0x2024u: return L"AirPods Pro 2 (USB-C)";
-    case 0x2025u: return L"Beats Solo 4";
-    case 0x2026u: return L"Beats Solo Buds";
     case 0x2027u: return L"AirPods Pro 3";
     case 0x202Du: return L"AirPods Max 2";
     default: return NULL;
@@ -168,120 +135,18 @@ const wchar_t *octans_apple_model_name(uint16_t pid) {
  * Advertisement selection (pure)
  * ============================================================================ */
 
-static int adv_field_consistent(int8_t a_val, uint8_t a_chg, int8_t b_val, uint8_t b_chg) {
-    if (a_val < 0 || b_val < 0) return 1;
-    int diff = (a_val >= b_val) ? (int)(a_val - b_val) : (int)(b_val - a_val);
-    if (diff > 10) return 0;
-    return (a_chg == b_chg) ? 1 : 0;
-}
-
-static int adv_components_consistent(const octans_ble_apple_adv_t *a,
-                                     const octans_ble_apple_adv_t *b) {
-    return adv_field_consistent(a->left, a->left_charging, b->left, b->left_charging) &&
-           adv_field_consistent(a->right, a->right_charging, b->right, b->right_charging) &&
-           adv_field_consistent(a->box, a->box_charging, b->box, b->box_charging);
-}
-
-static int adv_has_shared_component(const octans_ble_apple_adv_t *a,
-                                    const octans_ble_apple_adv_t *b) {
-    return (a->left >= 0 && b->left >= 0) ||
-           (a->right >= 0 && b->right >= 0) ||
-           (a->box >= 0 && b->box >= 0);
-}
-
-int octans_apple_pick_best(const octans_ble_apple_adv_t *adverts,
-                           size_t count,
-                           uint16_t pid,
-                           int connected,
-                           uint64_t now_ms,
-                           octans_ble_apple_adv_t *best) {
-    if (!adverts || !best || count == 0u || !connected) return 0;
-
-    const uint64_t active_window_ms = 10000ULL;
-    const uint64_t max_age_ms = 60000ULL;
-    const int min_rssi = -90;
-
-    int found = 0;
+int airpods_match(const octans_ble_apple_adv_t *ads, size_t count,
+                  const octans_apple_unit_t *unit, uint64_t now, octans_ble_apple_adv_t *out) {
+    if (!unit->connected || !unit->addr || !octans_apple_model_name(unit->pid)) return 0;
+    uint64_t latest = 0;
     for (size_t i = 0; i < count; ++i) {
-        const octans_ble_apple_adv_t *a = &adverts[i];
-        if (pid != 0u && a->model != pid) continue;
-        const uint64_t age = now_ms >= a->tick_ms ? now_ms - a->tick_ms : 0ULL;
-        if (age > max_age_ms || a->rssi < min_rssi) continue;
-
-        const int active = age < active_window_ms ? 1 : 0;
-        const uint64_t best_age = (found && now_ms >= best->tick_ms) ? now_ms - best->tick_ms : 0ULL;
-        const int best_active = (found && best_age < active_window_ms) ? 1 : 0;
-
-        int take = 0;
-        if (!found) {
-            take = 1;
-        } else if (active && !best_active) {
-            take = 1;
-        } else if (active && best_active) {
-            take = (a->rssi > best->rssi) ||
-                   (a->rssi == best->rssi && a->tick_ms > best->tick_ms);
-        } else if (!active && !best_active) {
-            take = (a->tick_ms > best->tick_ms);
-        }
-        if (take) {
-            *best = *a;
-            found = 1;
-        }
+        const octans_ble_apple_adv_t *a = ads + i;
+        if (a->addr != unit->addr || a->model != unit->pid || a->tick_ms > now ||
+            now - a->tick_ms > 10000 || a->tick_ms <= latest) continue;
+        *out = *a;
+        latest = a->tick_ms;
     }
-    if (!found) return 0;
-
-    const uint64_t best_age = now_ms >= best->tick_ms ? now_ms - best->tick_ms : 0ULL;
-    if (best_age < active_window_ms) {
-        for (size_t i = 0; i < count; ++i) {
-            const octans_ble_apple_adv_t *a = &adverts[i];
-            if (a->addr == best->addr || a->model != best->model) continue;
-            const uint64_t age = now_ms >= a->tick_ms ? now_ms - a->tick_ms : 0ULL;
-            if (age >= active_window_ms || a->rssi < min_rssi) continue;
-            if (!adv_components_consistent(best, a) && (best->rssi - a->rssi) < 12) {
-                return 0;
-            }
-        }
-    }
-
-    /* A bud that is in the case contributes no nibble in every report; splice the missing
-     * component only from a non-expired, consistent sibling report close in both time and RSSI,
-     * belonging to the same BLE address or sharing at least one matching component reading. */
-    if (!best->single) {
-        const octans_ble_apple_adv_t orig = *best;
-        int need_left = orig.left < 0;
-        int need_right = orig.right < 0;
-        int need_box = orig.box < 0;
-        uint64_t left_tick = 0, right_tick = 0, box_tick = 0;
-        for (size_t i = 0; i < count; ++i) {
-            const octans_ble_apple_adv_t *a = &adverts[i];
-            if (a->model != orig.model || a->single) continue;
-            const uint64_t a_age = now_ms >= a->tick_ms ? now_ms - a->tick_ms : 0ULL;
-            if (a_age > max_age_ms || a->rssi < min_rssi) continue;
-            const int diff = a->rssi >= orig.rssi ? a->rssi - orig.rssi : orig.rssi - a->rssi;
-            if (diff > 12) continue;
-            const uint64_t dt = orig.tick_ms >= a->tick_ms ? orig.tick_ms - a->tick_ms
-                                                           : a->tick_ms - orig.tick_ms;
-            if (dt > 10000ULL) continue;
-            if (a->addr != orig.addr && !adv_has_shared_component(&orig, a)) continue;
-            if (!adv_components_consistent(&orig, a)) continue;
-            if (need_left && a->left >= 0 && (best->left < 0 || a->tick_ms >= left_tick)) {
-                best->left = a->left;
-                best->left_charging = a->left_charging;
-                left_tick = a->tick_ms;
-            }
-            if (need_right && a->right >= 0 && (best->right < 0 || a->tick_ms >= right_tick)) {
-                best->right = a->right;
-                best->right_charging = a->right_charging;
-                right_tick = a->tick_ms;
-            }
-            if (need_box && a->box >= 0 && (best->box < 0 || a->tick_ms >= box_tick)) {
-                best->box = a->box;
-                best->box_charging = a->box_charging;
-                box_tick = a->tick_ms;
-            }
-        }
-    }
-    return 1;
+    return latest != 0;
 }
 
 /* ============================================================================
@@ -367,7 +232,7 @@ static void scan_enumerator(unit_acc_t *accs, size_t *count, const wchar_t *enum
         unit_acc_t *acc = acc_for(accs, count, has_container ? &container : NULL, mac);
         if (!acc) continue;
 
-        if (is_apple && acc->pid == 0 && pid_is_apple_audio(pid)) acc->pid = pid;
+        if (is_apple && acc->pid == 0 && octans_apple_model_name(pid)) acc->pid = pid;
         if (mac[0] && !acc->mac[0]) strncpy(acc->mac, mac, sizeof(acc->mac) - 1);
         if (!acc->name[0] && friendly[0]) {
             wcsncpy(acc->name, friendly, 63);
@@ -515,7 +380,7 @@ size_t octans_airpods_poll(octans_proto_reading_t *out, size_t max_count, uint64
 
         octans_ble_apple_adv_t adv;
         memset(&adv, 0, sizeof(adv));
-        if (!octans_apple_pick_best(adverts, adv_count, u->pid, u->connected, now_ms, &adv)) {
+        if (!airpods_match(adverts, adv_count, u, GetTickCount64(), &adv)) {
             continue;
         }
         if (u->pid != 0u && used_n < OCTANS_MAX_APPLE_UNITS) used_pid[used_n++] = u->pid;
@@ -564,6 +429,8 @@ size_t octans_airpods_poll(octans_proto_reading_t *out, size_t max_count, uint64
         octans_proto_reading_t *r = &out[produced++];
         octans_reading_init(r);
         r->valid = 1;
+        r->sample_ms = adv.tick_ms;
+        r->is_estimated = 1;
         r->vid = 0x004Cu;
         r->pid = u->pid;
         r->kind = adv.single ? OCTANS_DEV_HEADSET : OCTANS_DEV_EARBUDS;
@@ -577,9 +444,12 @@ size_t octans_airpods_poll(octans_proto_reading_t *out, size_t max_count, uint64
         r->battery_case = adv.single ? -1 : adv.box;
         r->battery_parts = (uint8_t)(!adv.single &&
                                      (adv.left >= 0 || adv.right >= 0 || adv.box >= 0) ? 1 : 0);
+        if (r->battery_parts) {
+            r->charging_parts = adv.left_charging | (adv.right_charging << 1) | (adv.box_charging << 2);
+        }
         wcsncpy(r->name, name, 63);
         r->name[63] = L'\0';
-        wcscpy(r->brand, pid_is_beats(u->pid) ? L"Beats" : L"Apple");
+        wcscpy(r->brand, L"Apple");
         if (u->addr != 0u) {
             char mac[16];
             format_mac(u->addr, mac);

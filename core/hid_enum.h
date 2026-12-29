@@ -30,18 +30,9 @@ typedef struct octans_hid_info {
     int open_error;          /**< Win32 GetLastError() if metadata open failed, else 0. */
     wchar_t manufacturer[64];
     wchar_t product[64];
-    wchar_t serial[64];
+    char bt_mac[16];
     char group_key[64];      /**< Physical device grouping key (strips mi_XX/colXX). */
 } octans_hid_info_t;
-
-typedef struct octans_hid_topology {
-    uint16_t parent_vid;
-    uint16_t parent_pid;
-    uint16_t parent_rev;
-    uint32_t container_hash;
-    int is_bluetooth;
-    char bus[12];
-} octans_hid_topology_t;
 
 /** Enumerate currently present HID device interfaces safely (uses dwDesiredAccess=0). */
 size_t octans_hid_enumerate(octans_hid_info_t *out, size_t max_count);
@@ -49,16 +40,10 @@ size_t octans_hid_enumerate(octans_hid_info_t *out, size_t max_count);
 /** complete is false on partial enumeration, cancellation or capacity overflow. */
 size_t octans_hid_enumerate_checked(octans_hid_info_t *out, size_t max_count, int *complete);
 
-/** Resolve privacy-safe physical topology metadata. No device path is returned. */
-int octans_hid_query_topology(const wchar_t *path, octans_hid_topology_t *out);
-
 /** Return 1 if (usage_page, usage) is an OS-exclusive top-level collection. */
 /* Standard Windows device percentage. Never sends HID commands. */
 int octans_node_battery(uint32_t node);
-int octans_usb_battery(const octans_hid_info_t *info);
-int octans_usb_interface_group(const wchar_t *path, char out[64]);
 
-int octans_hid_group_switch_pro(octans_hid_info_t *info);
 int octans_hid_is_exclusive_usage(uint16_t usage_page, uint16_t usage);
 
 /** Convert wide string to UTF-8 safely (always NUL-terminated). */

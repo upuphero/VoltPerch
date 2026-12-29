@@ -21,7 +21,6 @@ struct ThemeSelector {
  * Returns true when the calling menu should also close. */
 bool ShowSettingsDialog(HWND owner, const char *device_id = nullptr);
 
-void ShowPendingSettingsPage();
 
 } /* namespace octans_ui */
 

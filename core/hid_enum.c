@@ -9,6 +9,7 @@
 
 #include "hid_enum.h"
 #include "hotplug.h"
+#include "bluetooth.h"
 #include "hid_dev.h"
 
 #include <ctype.h>
@@ -171,114 +172,6 @@ static uint32_t resolve_usb_parent_hash(DEVINST dev_inst, int *unique) {
     return 0u;
 }
 
-static uint32_t fnv1a_bytes(const unsigned char *data, size_t len) {
-    uint32_t h = 2166136261u;
-    for (size_t i = 0; i < len; ++i) {
-        h ^= data[i];
-        h *= 16777619u;
-    }
-    return h ? h : 1u;
-}
-
-static uint32_t fnv1a_wide(const wchar_t *s) {
-    uint32_t h = 2166136261u;
-    for (const wchar_t *p = s; p && *p; ++p) {
-        uint16_t c = (uint16_t)*p;
-        h ^= (uint8_t)(c & 0xFFu);
-        h *= 16777619u;
-        h ^= (uint8_t)((c >> 8) & 0xFFu);
-        h *= 16777619u;
-    }
-    return h ? h : 1u;
-}
-
-/* DEVPROPKEY values (avoids depending on devpkey.h symbol availability). */
-static const DEVPROPKEY kPropContainerId = {
-    { 0x8C7ED206u, 0x3F8Au, 0x4827u, { 0xB3, 0xAB, 0xAE, 0x9E, 0x1F, 0xAE, 0xFC, 0x6C } }, 2
-};
-static const DEVPROPKEY kPropDeviceParent = {
-    { 0x4340A6C5u, 0x93FAu, 0x4706u, { 0x97, 0x2C, 0x7B, 0x64, 0x80, 0x08, 0xA5, 0xA7 } }, 8
-};
-static const DEVPROPKEY kPropHardwareIds = {
-    { 0xA45C254Eu, 0xDF1Cu, 0x4EFDu, { 0x80, 0x20, 0x67, 0xD1, 0x46, 0xA8, 0x50, 0xE0 } }, 3
-};
-
-static int get_iface_prop(const wchar_t *path, const DEVPROPKEY *key, DEVPROPTYPE *type,
-                          void *buf, ULONG *size) {
-    if (!path || !key || !buf || !size) return -1;
-    CONFIGRET cr = CM_Get_Device_Interface_PropertyW(path, key, type, (PBYTE)buf, size, 0);
-    return (cr == CR_SUCCESS) ? 0 : -1;
-}
-
-int octans_hid_query_topology(const wchar_t *path, octans_hid_topology_t *out) {
-    if (!out) return -1;
-    memset(out, 0, sizeof(*out));
-    strcpy(out->bus, "unknown");
-    if (!path) return -1;
-    out->is_bluetooth = path_is_bluetooth(path);
-    strcpy(out->bus, out->is_bluetooth ? "Bluetooth" : "USB");
-
-    /* Container id groups every interface of one physical peripheral. */
-    GUID container = {};
-    DEVPROPTYPE ptype = 0;
-    ULONG psize = sizeof(container);
-    if (get_iface_prop(path, &kPropContainerId, &ptype, &container, &psize) == 0 &&
-        ptype == DEVPROP_TYPE_GUID) {
-        out->container_hash = fnv1a_bytes((const unsigned char *)&container, sizeof(container));
-    }
-
-    /* Parent USB/BT node gives VID/PID/REV without ever printing the path. */
-    wchar_t parent[512] = {};
-    ptype = 0;
-    psize = sizeof(parent);
-    if (get_iface_prop(path, &kPropDeviceParent, &ptype, &parent, &psize) == 0 &&
-        ptype == DEVPROP_TYPE_STRING && parent[0]) {
-        parent[511] = L'\0';
-        parse_hex4_after(parent, L"vid_", &out->parent_vid);
-        if (!out->parent_vid) parse_hex4_after(parent, L"vid&", &out->parent_vid);
-        parse_hex4_after(parent, L"pid_", &out->parent_pid);
-        if (!out->parent_pid) parse_hex4_after(parent, L"pid&", &out->parent_pid);
-        parse_hex4_after(parent, L"rev_", &out->parent_rev);
-        if (!out->container_hash) out->container_hash = fnv1a_wide(parent);
-
-        DEVINST parent_inst = 0;
-        if (!out->parent_rev &&
-            CM_Locate_DevNodeW(&parent_inst, parent, CM_LOCATE_DEVNODE_NORMAL) == CR_SUCCESS) {
-            wchar_t hwids[1024] = {};
-            DEVPROPTYPE htype = 0;
-            ULONG hsize = sizeof(hwids);
-            if (CM_Get_DevNode_PropertyW(parent_inst, &kPropHardwareIds, &htype,
-                                         (PBYTE)hwids, &hsize, 0) == CR_SUCCESS) {
-                hwids[1023] = L'\0';
-                parse_hex4_after(hwids, L"rev_", &out->parent_rev);
-            }
-        }
-    }
-
-    if (!out->parent_vid || !out->parent_pid) {
-        if (!out->parent_vid) {
-            if (!parse_hex4_after(path, L"vid_", &out->parent_vid)) {
-                parse_hex4_after(path, L"vid&", &out->parent_vid);
-            }
-        }
-        if (!out->parent_pid) {
-            if (!parse_hex4_after(path, L"pid_", &out->parent_pid)) {
-                parse_hex4_after(path, L"pid&", &out->parent_pid);
-            }
-        }
-    }
-    if (!out->container_hash) {
-        /* Last-resort stable grouping without exposing the raw path. */
-        char key[512];
-        octans_wide_to_utf8(path, key, sizeof(key));
-        for (size_t i = 0; key[i]; ++i) {
-            if (key[i] == '#' || key[i] == '&') key[i] = '|';
-        }
-        out->container_hash = fnv1a_bytes((const unsigned char *)key, strlen(key));
-    }
-    return 0;
-}
-
 static void append_group_key_tag(char *out, size_t out_cap, uint32_t usb_hash) {
     if (!out || out_cap < 10u || usb_hash == 0u) return;
     char tag[10];
@@ -300,52 +193,6 @@ int octans_node_battery(uint32_t node) {
     DEVPROPTYPE type = 0;
     return node && CM_Get_DevNode_PropertyW(node,&key,&type,&pct,&size,0) == CR_SUCCESS &&
            type == DEVPROP_TYPE_BYTE && size == 1 && pct > 0 && pct <= 100 ? (int)pct : -1;
-}
-
-static DEVINST interface_node(const wchar_t *path) {
-    static const DEVPROPKEY instance_id = {
-        {0x78c34fc8, 0x104a, 0x4aca, {0x9e, 0xa4, 0x52, 0x4d, 0x52, 0x99, 0x6e, 0x57}}, 256
-    };
-    wchar_t id[256] = {0};
-    DEVPROPTYPE type = 0;
-    ULONG size = sizeof(id);
-    DEVINST node = 0;
-    if (get_iface_prop(path, &instance_id, &type, id, &size) || type != DEVPROP_TYPE_STRING ||
-        CM_Locate_DevNodeW(&node, id, CM_LOCATE_DEVNODE_NORMAL) != CR_SUCCESS) return 0;
-    return node;
-}
-
-/* Only ascend through nodes that still identify this USB device. Stop before the hub. */
-int octans_usb_battery(const octans_hid_info_t *info) {
-    if (!info || info->is_bluetooth || !info->vid || !info->pid) return -1;
-    DEVINST node = interface_node(info->path);
-    wchar_t prefix[32] = {0};
-    _snwprintf(prefix, 31, L"USB\\VID_%04X&PID_%04X", info->vid, info->pid);
-    for (unsigned i = 0; node && i < 4; ++i) {
-        int pct = octans_node_battery(node);
-        if (pct > 0) return pct;
-        DEVINST parent = 0;
-        wchar_t id[256] = {0};
-        if (CM_Get_Parent(&parent,node,0) != CR_SUCCESS ||
-            CM_Get_Device_IDW(parent,id,256,0) != CR_SUCCESS ||
-            _wcsnicmp(id,prefix,wcslen(prefix))) break;
-        node = parent;
-    }
-    return -1;
-}
-
-/* Resolve the audio control interface to the same USB parent as its HID siblings. */
-int octans_usb_interface_group(const wchar_t *path, char out[64]) {
-    int unique = 0;
-    if (!out) return 0;
-    out[0] = '\0';
-    DEVINST node = interface_node(path);
-    if (!node) return 0;
-    uint32_t hash = resolve_usb_parent_hash(node, &unique);
-    if (!hash) return 0;
-    build_group_key(path, out, 64);
-    append_group_key_tag(out, 64, hash);
-    return 1;
 }
 
 int octans_hid_is_exclusive_usage(uint16_t usage_page, uint16_t usage) {
@@ -370,15 +217,6 @@ void octans_wide_to_utf8(const wchar_t *src, char *dst, size_t dst_cap) {
 
 /* #291: the generic Bluetooth group ends before the HID instance.
  * Hash the complete path of the single verified gamepad collection. */
-int octans_hid_group_switch_pro(octans_hid_info_t *h) {
-    if (!h || h->vid != 0x057E || h->pid != 0x2009 || !h->is_bluetooth ||
-        h->is_system_exclusive || h->open_error || !h->path[0] || h->interface_num != -1 ||
-        h->usage_page != 1 || h->usage != 5 || h->input_len != 362 ||
-        h->output_len != 49 || h->feature_len) return 0;
-    snprintf(h->group_key, sizeof(h->group_key), "swpro:%016llx",
-             (unsigned long long)octans_hotplug_path_key(h->path));
-    return 1;
-}
 
 static void probe_single_interface(const wchar_t *path, DEVINST dev_inst, octans_hid_info_t *info) {
     memset(info, 0, sizeof(*info));
@@ -401,13 +239,34 @@ static void probe_single_interface(const wchar_t *path, DEVINST dev_inst, octans
     }
 
     build_group_key(path, info->group_key, sizeof(info->group_key));
-    if (!info->is_bluetooth) {
+    int identified = 0;
+    if (info->is_bluetooth) {
+        /* Resolve the paired parent instead of guessing identity from product names. */
+        DEVINST node = dev_inst;
+        for (int depth = 0; node && depth < 6; ++depth) {
+            wchar_t id[512];
+            if (CM_Get_Device_IDW(node, id, 512, 0) == CR_SUCCESS &&
+                !_wcsnicmp(id, L"BTH", 3) && octans_bt_extract_mac(id, info->bt_mac)) break;
+            DEVINST parent;
+            if (CM_Get_Parent(&parent, node, 0) != CR_SUCCESS) break;
+            node = parent;
+        }
+        if (!info->bt_mac[0]) octans_bt_extract_mac(path, info->bt_mac);
+        identified = info->bt_mac[0] != 0;
+        if (identified) snprintf(info->group_key, sizeof(info->group_key), "bt:%s", info->bt_mac);
+    } else {
         uint32_t usb_hash = resolve_usb_parent_hash(dev_inst, &info->unique_usb_id);
         if (usb_hash != 0u) {
             append_group_key_tag(info->group_key, sizeof(info->group_key), usb_hash);
+            identified = 1;
         }
     }
 
+    if (!identified) {
+        /* Shared VID/PID alone is insufficient, even for identical receivers. */
+        snprintf(info->group_key, sizeof(info->group_key), "path:%016llx",
+                 (unsigned long long)octans_hotplug_path_key(path));
+    }
     if (octans_hid_paused()) return;
     /* Always open with dwDesiredAccess = 0 during enumeration (zero-interference). */
     HANDLE h = CreateFileW(path,
@@ -434,7 +293,6 @@ static void probe_single_interface(const wchar_t *path, DEVINST dev_inst, octans
     if (octans_hid_paused()) { CloseHandle(h); return; }
     query_hid_string(h, HidD_GetProductString, info->product, 64);
     query_hid_string(h, HidD_GetManufacturerString, info->manufacturer, 64);
-    query_hid_string(h, HidD_GetSerialNumberString, info->serial, 64);
 
     PHIDP_PREPARSED_DATA preparsed = NULL;
     if (HidD_GetPreparsedData(h, &preparsed) && preparsed != NULL) {
@@ -455,7 +313,6 @@ static void probe_single_interface(const wchar_t *path, DEVINST dev_inst, octans
     }
 
     CloseHandle(h);
-    if (info->is_bluetooth) octans_hid_group_switch_pro(info);
 }
 
 size_t octans_hid_enumerate(octans_hid_info_t *out, size_t max_count) {

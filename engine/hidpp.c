@@ -4,8 +4,7 @@
 #include <windows.h>
 
 #include "hidpp.h"
-#include "device_history.h"
-#include "proto_obf.h"
+#include "identity.h"
 #include "../core/hid_dev.h"
 
 #include <stdio.h>
@@ -24,63 +23,20 @@ static int wcs_contains_ci(const wchar_t *hay, const wchar_t *needle) {
 }
 
 int octans_hidpp_is_receiver_pid(uint16_t pid, const wchar_t *product) {
+    (void)product;
     static const uint16_t rx_pids[] = {
-        OCTANS_ENC16(0xC548, 11),                                                                                                   /* Bolt */
-        OCTANS_ENC16(0xC52B, 11), OCTANS_ENC16(0xC532, 11),                                                                         /* Unifying */
-        OCTANS_ENC16(0xC52F, 11), OCTANS_ENC16(0xC518, 11), OCTANS_ENC16(0xC51A, 11), OCTANS_ENC16(0xC51B, 11),
-        OCTANS_ENC16(0xC521, 11), OCTANS_ENC16(0xC525, 11), OCTANS_ENC16(0xC526, 11),                                               /* Nano */
-        OCTANS_ENC16(0xC52E, 11), OCTANS_ENC16(0xC531, 11), OCTANS_ENC16(0xC534, 11), OCTANS_ENC16(0xC535, 11), OCTANS_ENC16(0xC537, 11),
-        OCTANS_ENC16(0xC539, 11), OCTANS_ENC16(0xC53A, 11), OCTANS_ENC16(0xC53D, 11), OCTANS_ENC16(0xC53F, 11),
-        OCTANS_ENC16(0xC541, 11), OCTANS_ENC16(0xC543, 11), OCTANS_ENC16(0xC545, 11),                                               /* Lightspeed */
-        OCTANS_ENC16(0xC547, 11), OCTANS_ENC16(0xC54B, 11), OCTANS_ENC16(0xC54D, 11),
-        OCTANS_ENC16(0xC54E, 11), OCTANS_ENC16(0xC54F, 11), OCTANS_ENC16(0xC550, 11)
+        0xC548,                                                                                                   /* Bolt */
+        0xC52B, 0xC532,                                                                         /* Unifying */
+        0xC52F, 0xC518, 0xC51A, 0xC51B,
+        0xC521, 0xC525, 0xC526,                                               /* Nano */
+        0xC52E, 0xC531, 0xC534, 0xC535, 0xC537,
+        0xC539, 0xC53A, 0xC53D, 0xC53F,
+        0xC541, 0xC543, 0xC545,                                               /* Lightspeed */
+        0xC547, 0xC54B, 0xC54D,
+        0xC54E, 0xC54F, 0xC550
     };
     for (size_t i = 0; i < sizeof(rx_pids) / sizeof(rx_pids[0]); ++i) {
-        if (pid == octans_dec16(rx_pids[i], 11u)) return 1;
-    }
-    if (product && product[0]) {
-        if (wcs_contains_ci(product, L"receiver") ||
-            wcs_contains_ci(product, L"lightspeed") ||
-            wcs_contains_ci(product, L"unifying") ||
-            wcs_contains_ci(product, L"bolt")) {
-            return 1;
-        }
-    }
-    return 0;
-}
-
-static int is_headset_pid(uint16_t pid, wchar_t *out_name, size_t out_chars) {
-    static const struct {
-        uint16_t pid;
-        const wchar_t *name;
-    } headsets[] = {
-        {OCTANS_ENC16(0x0A66, 12), L"Logitech G533"},
-        {OCTANS_ENC16(0x0AC4, 12), L"Logitech G535"},
-        {OCTANS_ENC16(0x0A5C, 12), L"Logitech G633"},
-        {OCTANS_ENC16(0x0A89, 12), L"Logitech G635"},
-        {OCTANS_ENC16(0x0A5B, 12), L"Logitech G933"},
-        {OCTANS_ENC16(0x0A87, 12), L"Logitech G935"},
-        {OCTANS_ENC16(0x0AB5, 12), L"Logitech G733"},
-        {OCTANS_ENC16(0x0AFE, 12), L"Logitech G733"},
-        {OCTANS_ENC16(0x0B1F, 12), L"Logitech G733"},
-        {OCTANS_ENC16(0x0ADF, 12), L"Logitech G435"},
-        {OCTANS_ENC16(0x0B08, 12), L"Logitech G735"},
-        {OCTANS_ENC16(0x0AA7, 12), L"Logitech G PRO"},
-        {OCTANS_ENC16(0x0AAA, 12), L"Logitech G PRO X"},
-        {OCTANS_ENC16(0x0ABA, 12), L"Logitech G PRO X"},
-        {OCTANS_ENC16(0x0AFB, 12), L"Logitech G PRO X 2"},
-        {OCTANS_ENC16(0x0AFC, 12), L"Logitech G PRO X 2"},
-        {OCTANS_ENC16(0x0AED, 12), L"Logitech Zone Vibe"},
-        {OCTANS_ENC16(0x0AEF, 12), L"Logitech Zone Wireless"},
-    };
-    for (size_t i = 0; i < sizeof(headsets) / sizeof(headsets[0]); ++i) {
-        if (pid == octans_dec16(headsets[i].pid, 12u)) {
-            if (out_name && out_chars > 0) {
-                wcsncpy(out_name, headsets[i].name, out_chars - 1);
-                out_name[out_chars - 1] = L'\0';
-            }
-            return 1;
-        }
+        if (pid == rx_pids[i]) return 1;
     }
     return 0;
 }
@@ -162,11 +118,11 @@ const wchar_t *octans_hidpp_model_name(uint16_t model_pid, uint16_t ext_model_pi
         uint16_t ext_pid;
         const wchar_t *name;
     } models[] = {
-        {OCTANS_ENC16(0x4093, 21), OCTANS_ENC16(0xC094, 21), L"PRO X SUPERLIGHT"},
+        {0x4093, 0xC094, L"PRO X SUPERLIGHT"},
     };
     for (size_t i = 0; i < sizeof(models) / sizeof(models[0]); ++i) {
-        uint16_t pid = octans_dec16(models[i].pid, 21u);
-        uint16_t ext = octans_dec16(models[i].ext_pid, 21u);
+        uint16_t pid = models[i].pid;
+        uint16_t ext = models[i].ext_pid;
         if ((model_pid && model_pid == pid) || (ext_model_pid && ext_model_pid == ext)) {
             return models[i].name;
         }
@@ -386,18 +342,6 @@ int octans_hidpp_parse_v10_reg0f(const uint8_t *params, size_t len, octans_proto
     return 1;
 }
 
-int octans_hidpp_parse_headset_reg(const uint8_t *frame, size_t len, octans_proto_reading_t *out) {
-    if (!frame || len < 7 || !out) return 0;
-    uint16_t mv = (uint16_t)(((uint16_t)frame[4] << 8) | frame[5]);
-    if (mv < 2000u || mv > 5000u) return 0;
-    out->voltage_mv = mv;
-    out->battery_percent = (int8_t)octans_mv_to_percent(mv, CURVE_LOGI_G535);
-    out->is_estimated = 1;
-    out->power_state = (frame[6] == 0x03u) ? OCTANS_PWR_CHARGING : OCTANS_PWR_DISCHARGING;
-    out->valid = 1;
-    return 1;
-}
-
 octans_device_kind_t octans_hidpp_map_kind(uint8_t dev_type) {
     switch (dev_type) {
     case 0:
@@ -424,7 +368,6 @@ typedef struct hidpp_channel {
     uint8_t swid_idx;
     int last_err;
     int last_err_is_v10;
-    int last_wrote;
     uint8_t last_err_code;
 } hidpp_channel_t;
 
@@ -444,7 +387,6 @@ static int hidpp_xfer_once(hidpp_channel_t *ch,
                            uint8_t out_params[16]) {
     ch->last_err = 0;
     ch->last_err_is_v10 = 0;
-    ch->last_wrote = 0;
     ch->last_err_code = 0;
     ch->swid_idx = (uint8_t)((ch->swid_idx + 1u) % 6u);
     uint8_t swid = g_swids[ch->swid_idx];
@@ -458,10 +400,9 @@ static int hidpp_xfer_once(hidpp_channel_t *ch,
     if (hidpp_write(ch, &ch->long_dev, req, sizeof(req)) < 0) {
         return 0;
     }
-    ch->last_wrote = 1;
 
     ULONGLONG deadline = GetTickCount64() + (ULONGLONG)timeout_ms;
-    while (GetTickCount64() < deadline) {
+    while (!octans_hid_paused() && GetTickCount64() < deadline) {
         octans_hid_dev_t *readers[2] = {
             &ch->long_dev,
             ch->has_short ? &ch->short_dev : NULL
@@ -470,7 +411,8 @@ static int hidpp_xfer_once(hidpp_channel_t *ch,
             if (!readers[i] || !readers[i]->can_read) continue;
             uint8_t resp[64];
             int n = octans_hid_read_input(readers[i], resp, sizeof(resp), 25);
-            if (n < 4 || resp[1] != slot) continue;
+            if (n < 7 || resp[1] != slot || !((resp[0] == 0x10 && n == 7) ||
+                (resp[0] == 0x11 && n == 20))) continue;
 
             uint8_t err = 0;
             if (octans_hidpp_parse_error(resp, (size_t)n, &err) &&
@@ -601,7 +543,7 @@ static int hidpp_read_v10_slot(hidpp_channel_t *ch, uint8_t slot, octans_proto_r
         if (hidpp_write(ch, &ch->short_dev, req, sizeof(req)) < 0) continue;
 
         ULONGLONG deadline = GetTickCount64() + 450ULL;
-        while (GetTickCount64() < deadline) {
+        while (!octans_hid_paused() && GetTickCount64() < deadline) {
             uint8_t resp[32];
             int n = octans_hid_read_input(&ch->short_dev, resp, sizeof(resp), 30);
             if (n >= 7 && resp[0] == 0x10u && resp[1] == slot &&
@@ -624,14 +566,13 @@ static int hidpp_query_slot(hidpp_channel_t *ch,
                             const octans_hid_info_t *info,
                             uint8_t slot,
                             int is_receiver,
-                            int is_headset_hint,
                             octans_proto_reading_t *out) {
     octans_reading_init(out);
     out->vid = info->vid;
     out->pid = info->pid;
     if (info->is_bluetooth) {
         out->conn = OCTANS_CONN_BLUETOOTH;
-    } else if (is_receiver || is_headset_hint) {
+    } else if (is_receiver) {
         out->conn = OCTANS_CONN_DONGLE_24G;
     } else {
         out->conn = OCTANS_CONN_WIRED;
@@ -645,28 +586,12 @@ static int hidpp_query_slot(hidpp_channel_t *ch,
     } else {
         wcscpy(out->name, L"Logitech Device");
     }
-    if (is_headset_hint) {
-        out->kind = OCTANS_DEV_HEADSET;
-    }
 
     uint8_t ping_ans[16];
     int ping_ok = hidpp_xfer(ch, slot, 0x00u, 0x01u, NULL, 0, is_receiver ? 1000u : 600u, ping_ans);
 
-    /* Wake-up retry if device reports ResourceError (0x0B) on first ping */
-    if (!ping_ok && ch->last_err && !ch->last_err_is_v10 && ch->last_err_code == 0x0Bu) {
-        Sleep(80);
-        ping_ok = hidpp_xfer(ch, slot, 0x00u, 0x01u, NULL, 0, 800u, ping_ans);
-    }
-
-    /* Parked 2.4G mice (PRO X SUPERLIGHT measured on 046D:C547) silently swallow the first
-     * packet while the receiver wakes them: no reply and no HID++ error frame, then the
-     * retried ping answers in ~600-900 ms. Without this second chance a single 15 s poll
-     * window is lost and the UI flickers into a false Sleeping state. */
-    if (!ch->is_bluetooth && !ping_ok && !ch->last_err && ch->last_wrote) {
-        Sleep(60);
-        ping_ok = hidpp_xfer(ch, slot, 0x00u, 0x01u, NULL, 0, 1200u, ping_ans);
-    }
-
+    /* Stop on a sleeping receiver. Retry only on a later scheduled scan. */
+    if (!ping_ok && !ch->last_err) return 0;
     if (!ping_ok && ch->last_err) {
         /* Empty / unpaired receiver slot: HID++ 1.0 0x8F err 0x08 OR HID++ 2.0 0xFF err 0x0C */
         if ((ch->last_err_is_v10 && ch->last_err_code == 0x08u) ||
@@ -706,7 +631,7 @@ static int hidpp_query_slot(hidpp_channel_t *ch,
                             out->stable_id, sizeof(out->stable_id)) < 0) {
         return 0;
     }
-    int prefer_headset = is_headset_hint || (out->kind == OCTANS_DEV_HEADSET);
+    if (out->kind == OCTANS_DEV_HEADSET || out->kind == OCTANS_DEV_GAMEPAD) return 0;
 
     typedef struct {
         uint16_t feat;
@@ -721,17 +646,9 @@ static int hidpp_query_slot(hidpp_channel_t *ch,
         {0x1F20u, 0u, "hidpp_1f20"},
         {0x0104u, 0u, "hidpp_0104"},
     };
-    static const batt_step_t chain_headset[5] = {
-        {0x1F20u, 0u, "hidpp_1f20"},
-        {0x1004u, 1u, "hidpp_1004"},
-        {0x0104u, 0u, "hidpp_0104"},
-        {0x1000u, 0u, "hidpp_1000"},
-        {0x1001u, 0u, "hidpp_1001"},
-    };
-    const batt_step_t *chain = prefer_headset ? chain_headset : chain_default;
+    const batt_step_t *chain = chain_default;
 
     int got_batt = 0;
-    int headset_unlinked = 0;
     for (int i = 0; i < 5; ++i) {
         uint8_t fidx = 0;
         if (!hidpp_probe_feature(ch, slot, chain[i].feat, &fidx)) continue;
@@ -746,12 +663,6 @@ static int hidpp_query_slot(hidpp_channel_t *ch,
 
         uint8_t ans[16];
         if (!hidpp_xfer(ch, slot, fidx, chain[i].fn, NULL, 0, 600u, ans)) {
-            if (chain[i].feat == 0x1F20u && ch->last_err &&
-                !ch->last_err_is_v10 && ch->last_err_code == 0x05u) {
-                /* 0x05 LogitechInternal on 0x1F20: wireless headset dongle present, headset off */
-                headset_unlinked = 1;
-                break;
-            }
             continue;
         }
 
@@ -764,10 +675,6 @@ static int hidpp_query_slot(hidpp_channel_t *ch,
             parsed = octans_hidpp_parse_battery_voltage(ans, 16, out);
         } else if (chain[i].feat == 0x1F20u) {
             parsed = octans_hidpp_parse_adc_battery(ans, 16, out);
-            if (!parsed && (ans[2] & 0x01u) == 0u) {
-                headset_unlinked = 1;
-                break;
-            }
         } else {
             parsed = octans_hidpp_parse_centpp_soc(ans, 16, out);
         }
@@ -779,9 +686,6 @@ static int hidpp_query_slot(hidpp_channel_t *ch,
         }
     }
 
-    if (headset_unlinked) {
-        return 0; /* Headset turned off / not linked to dongle */
-    }
 
     if (!got_batt) {
         if (!hidpp_read_v10_slot(ch, slot, out)) {
@@ -793,7 +697,7 @@ static int hidpp_query_slot(hidpp_channel_t *ch,
         snprintf(out->stable_id, sizeof(out->stable_id),
                  "hidpp:%04x:%04x:slot%u", info->vid, info->pid, (unsigned)slot);
     }
-    if (!is_receiver && !is_headset_hint && !info->is_bluetooth &&
+    if (!is_receiver && !info->is_bluetooth &&
         out->power_state == OCTANS_PWR_DISCHARGING) {
         out->conn = OCTANS_CONN_WIRED;
     }
@@ -813,12 +717,11 @@ int octans_hidpp_c54f_report_size(const octans_hid_info_t *info) {
 void octans_hidpp_c54f_identity(const char *group, uint8_t slot, octans_proto_reading_t *r) {
     /* A receiver PID identifies neither the paired model nor its unique unit ID. */
     if (!r || !group || !*group || !strstr(r->stable_id, ":slot")) return;
-    snprintf(r->stable_id, sizeof(r->stable_id), "c54f:%016llx:%u",
-             (unsigned long long)octans_history_view(group), (unsigned)slot);
-    r->merge_by_stable_id = 1;
+    snprintf(r->stable_id, sizeof(r->stable_id), "receiver:%016llx:%u",
+             (unsigned long long)device_key(group), (unsigned)slot);
 }
 
-size_t octans_hidpp_poll_all(const octans_merge_state_t *schedule,
+size_t octans_hidpp_poll_all(octans_merge_state_t *schedule,
                              const uint8_t *query,
                              const octans_hid_info_t *ifaces,
                              size_t iface_count,
@@ -838,7 +741,7 @@ size_t octans_hidpp_poll_all(const octans_merge_state_t *schedule,
         const octans_hid_info_t *alt_long = NULL, *alt_short = NULL;
 
         for (size_t j = i; j < iface_count; ++j) {
-            if (ifaces[j].vid != OCTANS_LOGITECH_VID) continue;
+            if (!query[j] || ifaces[j].vid != OCTANS_LOGITECH_VID) continue;
             if (strcmp(ifaces[i].group_key, ifaces[j].group_key) != 0) continue;
             seen_group[j] = 1;
 
@@ -847,8 +750,6 @@ size_t octans_hidpp_poll_all(const octans_merge_state_t *schedule,
             } else if (ifaces[j].usage_page == 0xFF00u && ifaces[j].usage == 0x0001u && ifaces[j].output_len >= 7) {
                 short_if = &ifaces[j];
             } else if (ifaces[j].usage_page == 0xFF43u && ifaces[j].usage == 0x0202u && ifaces[j].output_len >= 20) {
-                long_if = &ifaces[j];
-            } else if (ifaces[j].pid == 0x0AC4u && ifaces[j].usage_page == 0x000Cu && ifaces[j].output_len >= 20) {
                 long_if = &ifaces[j];
             } else {
                 int size = octans_hidpp_c54f_report_size(&ifaces[j]);
@@ -864,31 +765,40 @@ size_t octans_hidpp_poll_all(const octans_merge_state_t *schedule,
         if (!long_if || octans_merge_deferred(schedule, long_if->group_key, 0)) continue;
         const size_t group_start = count;
 
+        /* Only HID++ mouse/keyboard collections and known receivers. */
+        if (!octans_hidpp_is_receiver_pid(long_if->pid, NULL) &&
+            !octans_hidpp_model_name(long_if->pid, long_if->pid) &&
+            !wcs_contains_ci(long_if->product, L"mouse") &&
+            !wcs_contains_ci(long_if->product, L"keyboard") &&
+            !wcs_contains_ci(long_if->product, L"MX Master") &&
+            !wcs_contains_ci(long_if->product, L"MX Anywhere") &&
+            !wcs_contains_ci(long_if->product, L"MX Keys")) continue;
         hidpp_channel_t ch;
         memset(&ch, 0, sizeof(ch));
         ch.is_bluetooth = long_if->is_bluetooth;
         if (octans_hid_open(long_if->path, 1, 1, &ch.long_dev) < 0 || !ch.long_dev.can_write) {
             octans_hid_close(&ch.long_dev);
+            poll_result(schedule, long_if->group_key, 0, 0);
             continue;
         }
         if (short_if && octans_hid_open(short_if->path, 1, 1, &ch.short_dev) == 0) {
             ch.has_short = 1;
         }
 
-        wchar_t hs_name[64];
-        hs_name[0] = L'\0';
-        int is_hs = is_headset_pid(long_if->pid, hs_name, 64);
-        int is_rx = (!is_hs && !long_if->is_bluetooth) &&
+        int is_rx = (!long_if->is_bluetooth) &&
                     octans_hidpp_is_receiver_pid(long_if->pid, long_if->product);
         size_t added_this_group = 0;
 
         if (is_rx) {
+            poll_result(schedule, long_if->group_key, 0, 1);
             const uint8_t last = long_if == alt_long ? 1u : 6u;
             for (uint8_t slot = 1; slot <= last && count < max_out; ++slot) {
                 if (octans_merge_deferred(schedule, long_if->group_key, slot)) continue;
                 octans_proto_reading_t r;
-                if (hidpp_query_slot(&ch, long_if, slot, 1, 0, &r)) {
-                    if (long_if == alt_long) octans_hidpp_c54f_identity(long_if->group_key, slot, &r);
+                int found = hidpp_query_slot(&ch, long_if, slot, 1, &r);
+                poll_result(schedule, long_if->group_key, slot, found);
+                if (found) {
+                    octans_hidpp_c54f_identity(long_if->group_key, slot, &r);
                     r.poll_channel = slot;
                     out[count++] = r;
                     ++added_this_group;
@@ -897,66 +807,20 @@ size_t octans_hidpp_poll_all(const octans_merge_state_t *schedule,
         } else if (long_if->is_bluetooth) {
             /* Bluetooth HID++ uses deviceIndex 0x00 (0xFF times out on BT). */
             octans_proto_reading_t r;
-            if (hidpp_query_slot(&ch, long_if, 0x00u, 0, is_hs, &r) ||
-                hidpp_query_slot(&ch, long_if, 0xFFu, 0, is_hs, &r)) {
+            if (hidpp_query_slot(&ch, long_if, 0x00u, 0, &r)) {
                 out[count++] = r;
                 ++added_this_group;
             }
         } else {
             octans_proto_reading_t r;
-            if (is_hs && (long_if->pid == 0x0AC4u || long_if->pid == 0x0A66u)) {
-                /* G535/G533 headset 1.0 charge register over long report. */
-                uint8_t req[20];
-                memset(req, 0, sizeof(req));
-                req[0] = 0x11u;
-                req[1] = 0xFFu;
-                req[2] = 0x05u;
-                req[3] = 0x0Du;
-                octans_hid_drain(&ch.long_dev, 8);
-                if (octans_hid_write_output(&ch.long_dev, req, sizeof(req)) == 0) {
-                    uint8_t resp[64];
-                    int n = octans_hid_read_input(&ch.long_dev, resp, sizeof(resp), 400);
-                    if (n >= 7 && resp[0] == 0x10u && resp[2] == 0x05u && resp[3] == 0x0Du) {
-                        octans_reading_init(&r);
-                        if (octans_hidpp_parse_headset_reg(resp, (size_t)n, &r)) {
-                            r.vid = long_if->vid;
-                            r.pid = long_if->pid;
-                            r.kind = OCTANS_DEV_HEADSET;
-                            r.conn = OCTANS_CONN_DONGLE_24G;
-                            wcsncpy(r.brand, L"Logitech", 31);
-                            wcsncpy(r.name, hs_name, 63);
-                            snprintf(r.stable_id, sizeof(r.stable_id),
-                                     "hidpp:%04x:%04x", long_if->vid, long_if->pid);
-                            snprintf(r.source_tag, sizeof(r.source_tag), "hidpp_g535");
-                            out[count++] = r;
-                            ++added_this_group;
-                        }
-                    }
-                }
-            }
             if (added_this_group == 0 && count < max_out &&
-                hidpp_query_slot(&ch, long_if, 0xFFu, 0, is_hs, &r)) {
-                if (is_hs && hs_name[0]) {
-                    r.kind = OCTANS_DEV_HEADSET;
-                    r.conn = OCTANS_CONN_DONGLE_24G;
-                    wcsncpy(r.name, hs_name, 63);
-                }
+                hidpp_query_slot(&ch, long_if, 0xFFu, 0, &r)) {
                 out[count++] = r;
                 ++added_this_group;
             }
-            /* Fallback: unknown Logitech dongle PID — probe receiver slots 1..6 */
-            if (added_this_group == 0 && !is_hs) {
-                for (uint8_t slot = 1; slot <= 6 && count < max_out; ++slot) {
-                    if (octans_merge_deferred(schedule, long_if->group_key, slot)) continue;
-                    if (hidpp_query_slot(&ch, long_if, slot, 1, 0, &r)) {
-                        r.poll_channel = slot;
-                        out[count++] = r;
-                        ++added_this_group;
-                    }
-                }
-            }
         }
 
+        if (!is_rx) poll_result(schedule, long_if->group_key, 0, count > group_start);
         for (size_t k = group_start; k < count; ++k)
             memcpy(out[k].poll_group, long_if->group_key, sizeof(out[k].poll_group));
         if (ch.has_short) octans_hid_close(&ch.short_dev);

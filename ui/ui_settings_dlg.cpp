@@ -1,8 +1,5 @@
 #include "ui_settings_dlg.h"
 #include "ui_taskbar.h"
-#include "ui_agent_dlg.h"
-#include "ui_diagnostics.h"
-#include "ui_feedback_dlg.h"
 #include "ui_panel.h"
 #include "ui_i18n.h"
 #include "ui_theme.h"
@@ -29,7 +26,6 @@ enum SettingsHit : int {
     SET_HIT_ALERT_PLUS,
     SET_HIT_NEBULA,
     SET_HIT_AUTOSTART,
-    SET_HIT_AUTO_UPDATE,
     SET_HIT_DISPLAY_MODE,
     SET_HIT_AUTO_TASKBAR,
     SET_HIT_HIDE_SLEEPING,
@@ -45,29 +41,13 @@ enum SettingsHit : int {
     SET_HIT_RADIUS,
     SET_HIT_TRANSPARENCY,
     SET_HIT_LANGUAGE,
-    SET_HIT_AGENT,
-    SET_HIT_DIAGNOSTICS,
-    SET_HIT_FEEDBACK
 };
 
 static constexpr StrId SettingsRows[] = {
-    STR_SETTINGS_LANGUAGE, STR_AGENT_TITLE, STR_SETTINGS_DIAGNOSTICS, STR_SETTINGS_FEEDBACK
+    STR_SETTINGS_LANGUAGE
 };
-static constexpr int RowCount = SET_HIT_FEEDBACK - SET_HIT_LANGUAGE + 1;
+static constexpr int RowCount = 1;
 static_assert(ARRAYSIZE(SettingsRows) == RowCount);
-static HMONITOR g_page_monitor;
-static int g_page_hit;
-
-void ShowPendingSettingsPage() {
-    HMONITOR m = g_page_monitor;
-    g_page_monitor = nullptr;
-    if (!m) return;
-    if (g_page_hit == SET_HIT_AGENT) ShowAgentWindow(m);
-    else if (g_page_hit == SET_HIT_DIAGNOSTICS) {
-        if (!OpenDiagnostics(nullptr, {}, nullptr, m))
-            MessageBoxW(nullptr, Tr(STR_AGENT_FAIL), Tr(STR_SETTINGS_DIAGNOSTICS), MB_OK | MB_ICONWARNING);
-    } else if (g_page_hit == SET_HIT_FEEDBACK) ShowFeedbackWindow(m);
-}
 
 static constexpr float GlobalSettingsWidth = 252.f;
 
@@ -97,7 +77,6 @@ struct SettingsState {
     bool dismiss_panel = false;
     bool fading_stack = false;
     ULONGLONG fade_start = 0;
-    bool open_page = false;
     bool done = false;
     bool mouse_tracked = false;
     int focused_hit = SET_HIT_NONE;
@@ -115,8 +94,6 @@ struct SettingsState {
     D2D1_RECT_F rc_auto_bar = {};
     float sleep_pos = 0;
     D2D1_RECT_F rc_sleep = {};
-    float upd_pos = 0.0f;
-    float upd_target = 0.0f;
     float fixed_pos = 0.0f;
     float ink_pos = 0.0f;
     D2D1_RECT_F rc_nebula = {};
@@ -140,7 +117,6 @@ struct SettingsState {
     D2D1_RECT_F rc_theme_row = {};
     D2D1_RECT_F rc_alert = {}, rc_step = {}, rc_minus = {}, rc_plus = {};
     D2D1_RECT_F rc_autostart = {};
-    D2D1_RECT_F rc_auto_update = {};
     D2D1_RECT_F rc_anchor = {};
     D2D1_RECT_F rc_slider = {};
     D2D1_RECT_F rc_display_mode = {};
@@ -195,7 +171,7 @@ static void LayoutSettings(SettingsState &s, float max_logical_h = 0.0f) {
     s.logical_w = w;
 
     const bool offer_auto = OffersAutoTaskbar(s);
-    const float full_height = (s.id[0] ? (s.query_mode >= 0 ? 700 : 652) : 940) + (offer_auto ? 38 : 0);
+    const float full_height = (s.id[0] ? (s.query_mode >= 0 ? 700 : 652) : 776) + (offer_auto ? 38 : 0);
     const bool compact = max_logical_h > 0 && max_logical_h < full_height;
 
     float header_h = compact ? 38.0f : 46.0f;
@@ -229,9 +205,8 @@ static void LayoutSettings(SettingsState &s, float max_logical_h = 0.0f) {
     float gen_y = first_end + dropdown * s.nebula_pos;
     s.rc_nebula = MakeRect(card_l + 4, first_end + 3, card_r - 4, first_end + dropdown - 3);
     float row_h = compact ? 44.0f : 52.0f;
-    float mode_y = gen_y + row_h * 2.0f;
+    float mode_y = gen_y + row_h;
     s.rc_autostart = MakeRect(card_l + 4, gen_y + 2, card_r - 4, gen_y + row_h - 2);
-    s.rc_auto_update = MakeRect(card_l + 4, gen_y + row_h + 2, card_r - 4, mode_y - 2);
     s.rc_gen_card = MakeRect(card_l, y, card_r, (s.id[0] ? gen_y : mode_y) + 2);
     mode_y = s.rc_gen_card.bottom + (compact ? 8 : 12);
     s.rc_display_mode = MakeRect(card_l + 4, mode_y + 3, card_r - 4, mode_y + theme_h - 3);
@@ -265,12 +240,12 @@ static void LayoutSettings(SettingsState &s, float max_logical_h = 0.0f) {
     const float poll_y = s.rc_details.bottom + 6 * s.expanded;
     s.rc_poll_interval = MakeRect(card_l + 4, poll_y + 4, card_r - 4, poll_y + dropdown - 4);
     s.rc_display_card = MakeRect(card_l, mode_y, card_r, poll_y + dropdown);
+    if (s.query_mode >= 0) {
+        const float query_y = s.rc_display_card.bottom;
+        s.rc_query_mode = MakeRect(card_l + 4, query_y + 4, card_r - 4, query_y + dropdown - 4);
+        s.rc_display_card.bottom += dropdown;
+    }
     if (s.id[0]) {
-        if (s.query_mode >= 0) {
-            const float query_y = s.rc_display_card.bottom;
-            s.rc_query_mode = MakeRect(card_l + 4, query_y + 4, card_r - 4, query_y + dropdown - 4);
-            s.rc_display_card.bottom += dropdown;
-        }
         s.logical_h = s.rc_display_card.bottom + (compact ? 10 : 16);
         return;
     }
@@ -714,7 +689,7 @@ static int ShowSettingsDropdown(
     if (!s.hwnd || !items || count <= 0) return -1;
     if (count > kMaxDropdownItems) count = kMaxDropdownItems;
 
-    static const wchar_t *kDropdownClass = L"OctansSettingsDropdownWnd";
+    static const wchar_t *kDropdownClass = L"VoltPerchSettingsDropdownWnd";
     static bool registered = false;
     HINSTANCE hinst = GetModuleHandleW(nullptr);
     if (!registered) {
@@ -777,7 +752,7 @@ static int ShowSettingsDropdown(
     HWND hwnd = CreateWindowExW(
         WS_EX_TOPMOST | WS_EX_TOOLWINDOW,
         kDropdownClass,
-        L"OctansDropdown",
+        L"VoltPerchDropdown",
         WS_POPUP,
         x, py, px_w, px_h,
         s.hwnd,
@@ -929,7 +904,7 @@ static const wchar_t *QueryModeLabel(int mode) {
 }
 
 static void ShowQueryModeDropdown(SettingsState &s) {
-    if (!s.id[0] || s.query_mode < 0) return;
+    if (s.query_mode < 0) return;
     DropdownItem items[3] = {};
     for (int i = 0; i < 3; ++i) {
         wcsncpy(items[i].label, QueryModeLabel(i), ARRAYSIZE(items[i].label) - 1);
@@ -938,7 +913,7 @@ static void ShowQueryModeDropdown(SettingsState &s) {
     s.open_dropdown_hit = SET_HIT_QUERY_MODE;
     bool outside = false;
     int chosen = ShowSettingsDropdown(s, s.rc_query_mode, items, 3, &outside);
-    if (chosen >= 0 && chosen != s.query_mode && SetDeviceQueryMode(s.id, chosen)) s.query_mode = chosen;
+    if (chosen >= 0 && chosen != s.query_mode && SetDeviceQueryMode("Default", chosen)) s.query_mode = chosen;
     if (outside && chosen < 0) { DismissSettings(s); return; }
     if (!s.done && s.hwnd) {
         SetForegroundWindow(s.hwnd);
@@ -1374,10 +1349,6 @@ static void RenderSettingsToDC(SettingsState &s, HDC target_dc) {
                 }
             } else {
                 draw_switch_row(s.rc_autostart, SET_HIT_AUTOSTART, Tr(STR_AUTOSTART), Tr(STR_AUTOSTART_DESC), s.auto_pos);
-                float mid_y = (s.rc_autostart.bottom + s.rc_auto_update.top) * 0.5f;
-                b->SetColor(div_col);
-                rt->DrawLine(MakePt(s.rc_gen_card.left + 12.0f, mid_y), MakePt(s.rc_gen_card.right - 12.0f, mid_y), b.Get(), 1.0f);
-                draw_switch_row(s.rc_auto_update, SET_HIT_AUTO_UPDATE, Tr(STR_AUTO_UPDATE), Tr(STR_AUTO_UPDATE_DESC), s.upd_pos);
 
             }
             auto draw_dropdown_row = [&](const D2D1_RECT_F &r, int hit, const wchar_t *title, const wchar_t *value) {
@@ -1567,15 +1538,7 @@ static void RenderSettingsToDC(SettingsState &s, HDC target_dc) {
                         rt->DrawEllipse(MakeEllipse(cx, cy, 6.5f, 6.5f), b.Get(), 1.25f);
                         rt->DrawEllipse(MakeEllipse(cx, cy, 2.8f, 6.5f), b.Get(), 1.1f);
                         line(cx-6, cy, cx+6, cy);
-                    } else if (entry == SET_HIT_AGENT) {
-                        DrawAgentGlyph(rt, b.Get(), s.round_stroke.Get(), cx, cy);
-                    } else if (entry == SET_HIT_DIAGNOSTICS) {
-                        line(cx-7, cy, cx-4, cy);
-                        line(cx-4, cy, cx-1.5f, cy-5);
-                        line(cx-1.5f, cy-5, cx+1.5f, cy+5);
-                        line(cx+1.5f, cy+5, cx+4, cy);
-                        line(cx+4, cy, cx+7, cy);
-                    } else DrawFeedbackGlyph(rt, b.Get(), s.round_stroke.Get(), cx, cy, 6.6f);
+                    }
                     b->SetColor(pal.text_primary);
                     const auto *label_text = Tr(SettingsRows[i]);
                     rt->DrawText(label_text, static_cast<UINT32>(wcslen(label_text)), s.fmt_item.Get(),
@@ -1656,7 +1619,6 @@ static void StepSettingsAnim(SettingsState &s) {
     step_val(s.auto_pos, s.auto_target, k_fast, 0.004f);
     step_val(s.auto_bar_pos, s.auto_bar_target, k_fast, 0.004f);
     step_val(s.sleep_pos, GetState().hide_sleeping_capsules ? 1.f : 0.f, k_fast, 0.004f);
-    step_val(s.upd_pos, s.upd_target, k_fast, 0.004f);
     step_val(s.mode_pos, static_cast<float>(s.prefs.display_mode), k_seg, 0.002f);
     // Interpolate from the current geometry, including reversals mid-transition.
     auto resize = [&](SettingsState::Transition &t, float &v, bool open) {
@@ -1727,7 +1689,6 @@ static int HitTestSettings(const SettingsState &s, float dx, float dy) {
     if (!s.id[0]) {
         if (PtInS(s.rc_autostart, dx, dy)) return SET_HIT_AUTOSTART;
         if (PtInS(s.rc_sleep, dx, dy)) return SET_HIT_HIDE_SLEEPING;
-        if (PtInS(s.rc_auto_update, dx, dy)) return SET_HIT_AUTO_UPDATE;
     }
     if (PtInS(s.rc_auto_bar, dx, dy)) return SET_HIT_AUTO_TASKBAR;
     if (PtInS(s.rc_mode_track, dx, dy)) return SET_HIT_DISPLAY_MODE;
@@ -1892,7 +1853,7 @@ static void DismissSettings(SettingsState &s) {
     if (s.done || s.fading_stack) return;
     EndSliderDrag(s);
     // AnimateWindow blocks the calling thread. Share a clock with the menu and device panel.
-    if (s.close_parent_chain && !s.open_page && s.owner && IsWindowVisible(s.owner)) {
+    if (s.close_parent_chain && s.owner && IsWindowVisible(s.owner)) {
         s.fading_stack = true;
         s.ready_for_dismiss = false;
         StopSettingsAnim(s);
@@ -1915,13 +1876,6 @@ static void DismissSettings(SettingsState &s) {
     }
 }
 
-static void OpenSettingsPage(SettingsState &s, int hit) {
-    g_page_hit = hit;
-    g_page_monitor = MonitorFromWindow(s.hwnd, MONITOR_DEFAULTTONEAREST);
-    s.open_page = true;
-    s.close_parent_chain = true;
-    DismissSettings(s);
-}
 
 static LRESULT CALLBACK SettingsWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
     auto *s = reinterpret_cast<SettingsState *>(GetWindowLongPtrW(hwnd, GWLP_USERDATA));
@@ -2130,10 +2084,6 @@ static LRESULT CALLBACK SettingsWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM l
                 } else if (hz == SET_HIT_HIDE_SLEEPING) {
                     ActionToggleSleepingCapsules();
                     StartSettingsAnim(*s);
-                } else if (hz == SET_HIT_AUTO_UPDATE) {
-                    ActionToggleAutoCheckUpdates();
-                    s->upd_target = GetState().auto_check_updates ? 1.0f : 0.0f;
-                    StartSettingsAnim(*s);
                 } else if (hz == SET_HIT_DISPLAY_MODE) {
                     const auto &r = s->rc_mode_track;
                     int idx = static_cast<int>(ClampF((dx - r.left - 2) * 3 / (r.right - r.left - 4), 0, 2));
@@ -2151,8 +2101,6 @@ static LRESULT CALLBACK SettingsWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM l
                     ToggleCapsuleOption(*s, hz);
                 } else if (hz == SET_HIT_LANGUAGE) {
                     ShowLanguageDropdown(*s);
-                } else if (hz >= SET_HIT_AGENT && hz <= SET_HIT_FEEDBACK) {
-                    OpenSettingsPage(*s, hz);
                 }
             }
             return 0;
@@ -2169,14 +2117,23 @@ static LRESULT CALLBACK SettingsWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM l
                 return 0;
             }
             if (s) s->keyboard_focus = true;
+            if (s && s->focused_hit == SET_HIT_AUTOSTART && (wp == VK_RETURN || wp == VK_SPACE)) {
+                ActionToggleAutostart();
+                s->auto_target = GetState().ops.get_autostart &&
+                    GetState().ops.get_autostart(GetState().backend_ctx) ? 1.f : 0.f;
+                StartSettingsAnim(*s);
+                return 0;
+            }
             if (s && wp == VK_TAB) {
                 bool has_mon = (s->prefs.display_mode != DISPLAY_MODE_TRAY_ONLY);
                 if (s->focused_hit == SET_HIT_NONE) {
                     s->focused_hit = s->id[0] ? SET_HIT_ALERT : SET_HIT_THEME_AUTO + static_cast<int>(s->prefs.theme_mode);
                 } else if (s->focused_hit == SET_HIT_ALERT ||
                            (s->focused_hit >= SET_HIT_THEME_AUTO && s->focused_hit <= SET_HIT_THEME_DARK)) {
-                    s->focused_hit = UsesNebula(s->id) ? SET_HIT_NEBULA : SET_HIT_DISPLAY_MODE;
+                    s->focused_hit = UsesNebula(s->id) ? SET_HIT_NEBULA : s->id[0] ? SET_HIT_DISPLAY_MODE : SET_HIT_AUTOSTART;
                 } else if (s->focused_hit == SET_HIT_NEBULA) {
+                    s->focused_hit = s->id[0] ? SET_HIT_DISPLAY_MODE : SET_HIT_AUTOSTART;
+                } else if (s->focused_hit == SET_HIT_AUTOSTART) {
                     s->focused_hit = SET_HIT_DISPLAY_MODE;
                 } else if (s->focused_hit == SET_HIT_DISPLAY_MODE && has_mon && OffersAutoTaskbar(*s)) {
                     s->focused_hit = SET_HIT_AUTO_TASKBAR;
@@ -2207,11 +2164,11 @@ static LRESULT CALLBACK SettingsWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM l
                     s->focused_hit = SET_HIT_POLL_INTERVAL;
                 } else if (s->focused_hit == SET_HIT_RADIUS) {
                     s->focused_hit = SET_HIT_TRANSPARENCY;
+                } else if (s->focused_hit == SET_HIT_QUERY_MODE) {
+                    s->focused_hit = SET_HIT_LANGUAGE;
                 } else if (s->focused_hit == SET_HIT_POLL_INTERVAL) {
                     s->focused_hit = s->query_mode >= 0 ? SET_HIT_QUERY_MODE :
                                      s->id[0] ? SET_HIT_NONE : SET_HIT_LANGUAGE;
-                } else if (s->focused_hit >= SET_HIT_LANGUAGE && s->focused_hit < SET_HIT_FEEDBACK) {
-                    ++s->focused_hit;
                 } else {
                     s->focused_hit = SET_HIT_NONE;
                 }
@@ -2296,10 +2253,6 @@ static LRESULT CALLBACK SettingsWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM l
                     ShowPollIntervalDropdown(*s);
                     return 0;
                 }
-                if (s->focused_hit >= SET_HIT_AGENT && s->focused_hit <= SET_HIT_FEEDBACK) {
-                    OpenSettingsPage(*s, s->focused_hit);
-                    return 0;
-                }
             }
             break;
 
@@ -2354,7 +2307,7 @@ static LRESULT CALLBACK SettingsWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM l
 }
 
 bool ShowSettingsDialog(HWND owner, const char *device_id) {
-    static const wchar_t *kClassName = L"OctansSettingsWnd";
+    static const wchar_t *kClassName = L"VoltPerchSettingsWnd";
     static bool registered = false;
     HINSTANCE hinst = GetModuleHandleW(nullptr);
     if (!registered) {
@@ -2373,13 +2326,7 @@ bool ShowSettingsDialog(HWND owner, const char *device_id) {
     SettingsState s = {};
     if (device_id && *device_id) strncpy(s.id, device_id, sizeof(s.id) - 1);
     s.prefs = DisplayFor(s.id);
-    if (s.id[0]) {
-        for (size_t i = 0; i < st.device_count; ++i)
-            if (st.devices[i].query_selectable && !strcmp(st.devices[i].id, s.id)) {
-                s.query_mode = DeviceQueryMode(s.id);
-                break;
-            }
-    }
+    if (!s.id[0]) s.query_mode = DeviceQueryMode("Default");
     s.owner = owner;
     s.dpi = GetWindowDpiSafe(owner);
     QueryPerformanceFrequency(&s.qpc_freq);
@@ -2390,7 +2337,6 @@ bool ShowSettingsDialog(HWND owner, const char *device_id) {
     s.ink_pos = s.prefs.nebula_white ? 1.f : 0.f;
     if (OffersAutoTaskbar(s)) s.auto_bar_pos = s.auto_bar_target = AutoTaskbarEnabled(s.id) ? 1.f : 0.f;
     s.sleep_pos = st.hide_sleeping_capsules ? 1.f : 0.f;
-    s.upd_pos = s.upd_target = st.auto_check_updates ? 1.0f : 0.0f;
     s.theme.pos = s.theme.target = static_cast<float>(s.prefs.theme_mode);
     s.theme_blend = s.theme_blend_target = DeviceDark(s.id) ? 1.0f : 0.0f;
 

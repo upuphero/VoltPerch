@@ -1,0 +1,38 @@
+#include "../include/octans_version.h"
+
+#ifndef VOLTPERCH_CLI
+101 ICON "../assets/voltperch.ico"
+#endif
+
+1 VERSIONINFO
+FILEVERSION OCTANS_VERSION_COMMA
+PRODUCTVERSION OCTANS_VERSION_COMMA
+FILEFLAGSMASK 0x3fL
+FILEFLAGS 0x0L
+FILEOS 0x40004L
+FILETYPE 0x1L
+FILESUBTYPE 0x0L
+BEGIN
+    BLOCK "StringFileInfo"
+    BEGIN
+        BLOCK "040904B0"
+        BEGIN
+            VALUE "ProductName", "VoltPerch"
+            VALUE "FileVersion", OCTANS_VERSION_STR
+            VALUE "ProductVersion", OCTANS_VERSION_STR
+#ifdef VOLTPERCH_CLI
+            VALUE "FileDescription", "VoltPerch Battery Monitor CLI"
+            VALUE "InternalName", "voltperch-cli"
+            VALUE "OriginalFilename", "voltperch-cli.exe"
+#else
+            VALUE "FileDescription", "VoltPerch Wireless Peripheral Battery Monitor"
+            VALUE "InternalName", "VoltPerch"
+            VALUE "OriginalFilename", "VoltPerch.exe"
+#endif
+        END
+    END
+    BLOCK "VarFileInfo"
+    BEGIN
+        VALUE "Translation", 0x0409, 1200
+    END
+END

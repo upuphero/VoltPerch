@@ -85,7 +85,7 @@ int main() {
             for (int flags = 0; flags < 32; ++flags) {
                 SettingsState s{};
                 if (device) s.id[0] = 'a';
-                if (device >= 2) s.query_mode = 0;
+                if (!device || device >= 2) s.query_mode = 0;
                 s.width_scale = 1.f;
                 s.prefs.display_mode = static_cast<BatteryDisplayMode>(mode);
                 s.expanded = mode ? 1.f : 0.f;
@@ -109,9 +109,25 @@ int main() {
                      a.bottom > (device ? s.rc_details.top : r.top)))) return 3;
                 if (s.query_mode >= 0 && (s.rc_poll_interval.bottom > s.rc_query_mode.top ||
                     s.rc_query_mode.bottom >= s.logical_h)) return 5;
+                if (!device && (s.rows[0].top <= s.rc_query_mode.bottom ||
+                    HitTestSettings(s, s.rc_query_mode.left + 8, s.rc_query_mode.top + 8) != SET_HIT_QUERY_MODE ||
+                    HitTestSettings(s, s.rows[0].left + 8, s.rows[0].top + 8) != SET_HIT_LANGUAGE)) return 6;
                 ++checked;
             }
         }
+    }
+    const UINT scales[] = {96, 120, 144, 192};
+    for (UINT dpi : scales) {
+        SettingsState s{};
+        s.dpi = dpi;
+        s.query_mode = 0;
+        s.width_scale = 1;
+        s.expanded = s.fixed_pos = s.background_pos = s.numbers_pos = 1;
+        LayoutSettings(s, 1080.f * 96 / dpi);
+        if (s.rc_autostart.bottom >= s.rc_display_mode.top ||
+            s.rc_poll_interval.bottom >= s.rc_query_mode.top ||
+            s.rc_query_mode.bottom >= s.rows[0].top || s.rows[0].bottom >= s.logical_h) return 7;
+        ++checked;
     }
     printf("Settings layout: %d checks passed\n", checked);
 }
